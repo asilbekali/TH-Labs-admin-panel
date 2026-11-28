@@ -14,9 +14,11 @@ import type {
   LiveUser,
   PageId,
   Snapshot,
+  TermLine,
 } from './types'
 
 export const FEED_MAX = 7
+export const TERMINAL_MAX = 30
 
 /* -------------------------------- wording -------------------------------- */
 
@@ -204,6 +206,18 @@ export function toSnapshot(city: CityPlus, x: Extras): Snapshot {
 
   const hourly = x.hourly ? x.hourly.slice(-24) : null
 
+  // Every audited request, as a terminal line. The action is stable and never
+  // holds an id; the summary can hold an email, so it is not shown.
+  const terminal: TermLine[] = x.logs.slice(0, TERMINAL_MAX).map((r) => ({
+    id: `l${r.id}`,
+    at: r.createdAt,
+    tag: r.method,
+    who: (r.actorId != null && names.get(r.actorId)) || (r.actorRole ? r.actorRole.toLowerCase() : 'system'),
+    text: r.action,
+    meta: `${r.statusCode} · ${r.durationMs}ms`,
+    ok: r.success,
+  }))
+
   return {
     currency,
     revenueAllTime: city.allTime ? (city.allTime.revenue[currency] ?? 0) : null,
@@ -221,6 +235,7 @@ export function toSnapshot(city: CityPlus, x: Extras): Snapshot {
     activity24h: hourly && hourly.length ? [...Array(24 - hourly.length).fill(0), ...hourly] : null,
     onlineUsers,
     feed,
+    terminal,
   }
 }
 
@@ -238,6 +253,34 @@ export function busiestPage(s: Snapshot | null): PageId | null {
     if (s.pageVisitsToday[b.id] > (best ? s.pageVisitsToday[best] : 0)) best = b.id
   }
   return best
+}
+
+/** A city event as a terminal line; null for ones the log already shows. */
+export function eventLine(e: LiveEvent, key: number, currency: string): TermLine | null {
+  const place = (p?: string) =>
+    p === 'gate' ? 'th-labs.uz' : (BUILDINGS.find((b) => b.id === p)?.name ?? p ?? '')
+  const base = { id: `e${key}`, at: e.at, who: e.user.name, ok: true }
+  switch (e.type) {
+    case 'presence':
+      return e.from === 'gate' && e.to !== 'gate'
+        ? { ...base, tag: 'ARRIVE', text: `opened ${place(e.to)} · ${e.user.action}` }
+        : e.from === e.to
+          ? { ...base, tag: 'DOING', text: e.user.action }
+          : { ...base, tag: 'MOVE', text: `${place(e.from)} → ${place(e.to)} · ${e.user.action}` }
+    case 'leave':
+      return { ...base, tag: 'LEAVE', text: `left ${place(e.from)}` }
+    case 'signup':
+      return { ...base, tag: 'JOIN', text: 'created an account' }
+    case 'purchase':
+      return {
+        ...base,
+        tag: 'BUY',
+        text: `bought ${e.pack ?? 'a pack'}`,
+        meta: e.amount != null ? formatMoney(e.amount, currency, true) : undefined,
+      }
+    default:
+      return null
+  }
 }
 
 /* --------------------------------- diffing ------------------------------- */

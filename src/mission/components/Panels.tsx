@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CreditCard, Sparkles, Video } from 'lucide-react'
-import { TICKER } from '../config'
+import { TIMEZONE } from '../config'
 import { useCountUp } from '../hooks'
 import { formatMoney, initials, timeAgo } from '../snapshot'
-import type { Feature, FeedItem, Snapshot } from '../types'
+import type { Feature, FeedItem, Snapshot, TermLine } from '../types'
 
 const SPRING = { type: 'spring', stiffness: 260, damping: 20 } as const
 
@@ -156,19 +156,63 @@ function Kpi({
   )
 }
 
-/* --------------------------------- ticker -------------------------------- */
+/* -------------------------------- terminal ------------------------------- */
 
-export function Ticker() {
-  const line = TICKER.join('   ·   ')
+const TERMINAL_ROWS = 4
+
+/** The bottom strip: what the platform is doing, as it happens. Newest last. */
+export function Terminal({ lines, online }: { lines: TermLine[]; online: boolean }) {
+  const shown = lines.slice(-TERMINAL_ROWS)
   return (
-    <footer className="mc-ticker" aria-label={line}>
-      <div className="mc-ticker-track">
-        <span>{line}   ·   </span>
-        <span aria-hidden="true">{line}   ·   </span>
+    <footer className="mc-terminal" aria-label="Live actions">
+      <div className="mc-terminal-head">
+        <span className="mc-terminal-dots">
+          <span />
+          <span />
+          <span />
+        </span>
+        <span>th-labs — live actions</span>
+        <span className={`mc-terminal-state${online ? '' : ' off'}`}>{online ? 'streaming' : 'offline'}</span>
       </div>
+      <ol className="mc-terminal-body">
+        <AnimatePresence initial={false}>
+          {shown.map((l, i) => (
+            <motion.li
+              key={l.id}
+              layout
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.35, ease: 'easeOut' }}
+              className={`mc-term-line${l.ok ? '' : ' failed'}`}
+            >
+              <span className="mc-term-time">{termTime(l.at)}</span>
+              <span className={`mc-term-tag tag-${l.tag.toLowerCase()}`}>{l.tag}</span>
+              <span className="mc-term-who">{l.who}</span>
+              <span className="mc-term-text">
+                {l.text}
+                {/* The cursor sits on the newest line, like a live tail. */}
+                {i === shown.length - 1 && <span className="mc-term-cursor" />}
+              </span>
+              {l.meta ? <span className="mc-term-meta">{l.meta}</span> : <span />}
+            </motion.li>
+          ))}
+        </AnimatePresence>
+        {shown.length === 0 && (
+          <li className="mc-term-line">
+            <span className="mc-term-time" style={{ gridColumn: '1 / -1' }}>
+              $ waiting for the first action
+              <span className="mc-term-cursor" />
+            </span>
+          </li>
+        )}
+      </ol>
     </footer>
   )
 }
+
+const termTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-GB', { timeZone: TIMEZONE, hour12: false })
 
 /* -------------------------------- toasts --------------------------------- */
 

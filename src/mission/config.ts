@@ -34,16 +34,6 @@ export const GOALS = {
  */
 export const CHEER_STEP_CENTS = 100_000
 
-export const TICKER = [
-  'Your voice, in every language',
-  '42+ languages for dubbing',
-  'Real-time dubbing extension is live on the Chrome Web Store',
-  "2 B2B deals signed: TechJobs and Najot Ta'lim",
-  'Next goal: 10 B2B deals',
-  'Target: $5,000 MRR',
-  'th-labs.uz',
-]
-
 /** The buildings, on the iso grid: x = cx + (i − j)·100, y = cy + (i + j)·50. */
 export const BUILDINGS: Array<{ id: PageId; name: string; i: number; j: number }> = [
   { id: 'studio', name: 'Studio', i: -1, j: -1 },

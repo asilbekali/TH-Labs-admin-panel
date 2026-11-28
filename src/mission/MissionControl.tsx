@@ -5,10 +5,10 @@ import { ArrowLeft, Maximize, Volume2, VolumeX } from 'lucide-react'
 import { isMissingRoute } from '../lib/api'
 import { BUILDINGS, CHEER_STEP_CENTS } from './config'
 import { useIdle, useLiveSnapshot, useNow } from './hooks'
-import { busiestPage, formatMoney } from './snapshot'
+import { busiestPage, eventLine, formatMoney } from './snapshot'
 import { playMilestone, playPurchase, unlockSound } from './sound'
 import { City } from './components/City'
-import { ActivityFeed, FeatureUse, KpiRow, MilestoneToast, PurchaseToast, Ticker, type PurchaseToastData } from './components/Panels'
+import { ActivityFeed, FeatureUse, KpiRow, MilestoneToast, PurchaseToast, Terminal, type PurchaseToastData } from './components/Panels'
 import { RevenueCard } from './components/RevenueCard'
 import { TopBar } from './components/TopBar'
 import './mission.css'
@@ -103,6 +103,14 @@ export function MissionControl() {
     [live.events, now],
   )
 
+  /* ---- the terminal: audited requests and city events, oldest first ---- */
+  const terminal = useMemo(() => {
+    const fromEvents = live.events.flatMap((e) => eventLine(e, e.key, s?.currency ?? 'usd') ?? [])
+    return [...(s?.terminal ?? []), ...fromEvents]
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+      .slice(-12)
+  }, [s, live.events])
+
   const busiest = busiestPage(s)
   const offline = !!live.error && !live.demo
 
@@ -147,7 +155,7 @@ export function MissionControl() {
           </main>
 
           <KpiRow s={s} />
-          <Ticker />
+          <Terminal lines={terminal} online={!offline && !!s} />
 
           <PurchaseToast toast={toast} />
           <MilestoneToast amount={milestone} />

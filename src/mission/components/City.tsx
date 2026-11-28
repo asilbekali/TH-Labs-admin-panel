@@ -18,14 +18,14 @@ import type { ActionIcon, LiveUser, PageId, Snapshot } from '../types'
 
 /** City box inside column 2; the iso origin sits so the tallest roof clears the top. */
 const CITY_W = 620
-const CITY_H = 440
+const CITY_H = 428
 const CX = CITY_W / 2
-const CY = 285
+const CY = 280
 const STEP = 100
 /** Half the width of a building's footprint. */
 const W = 46
 const MIN_H = 36
-const MAX_EXTRA = 114
+const MAX_EXTRA = 104
 const DRONE_MIN_Y = 30
 const SPRING = { type: 'spring', stiffness: 260, damping: 20 } as const
 

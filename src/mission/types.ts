@@ -46,6 +46,20 @@ export interface FeedItem {
   at: string
 }
 
+/** One line of the terminal along the bottom. */
+export interface TermLine {
+  id: string
+  at: string
+  /** Short verb column: POST, MOVE, BUY, JOIN, LEAVE… */
+  tag: string
+  /** Who, already shortened — never an email. */
+  who: string
+  text: string
+  /** Request status / duration, for log rows. */
+  meta?: string
+  ok: boolean
+}
+
 /** All money is in cents of `currency`. null → the API does not report it yet. */
 export interface Snapshot {
   currency: string
@@ -65,6 +79,8 @@ export interface Snapshot {
   activity24h: number[] | null
   onlineUsers: LiveUser[]
   feed: FeedItem[]
+  /** Latest audit-log requests, newest first. */
+  terminal: TermLine[]
 }
 
 export interface LiveEvent {

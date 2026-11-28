@@ -35,9 +35,9 @@
   top: 50%;
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: 92px minmax(0, 1fr) 128px 40px;
-  gap: 24px;
-  padding: 40px 48px;
+  grid-template-rows: 84px minmax(0, 1fr) 108px 128px;
+  gap: 20px;
+  padding: 32px 48px;
   overflow: hidden;
   background: var(--mc-bg);
   transform-origin: center;
@@ -55,7 +55,7 @@
 .mc-top,
 .mc-main,
 .mc-kpis,
-.mc-ticker {
+.mc-terminal {
   position: relative;
 }
 
@@ -576,7 +576,7 @@
 
 .mc-features {
   display: grid;
-  gap: 10px;
+  gap: 6px;
 }
 .mc-features-total {
   font-size: 18px;
@@ -601,7 +601,7 @@
   background: var(--mc-cream);
 }
 .mc-feature-count {
-  font-size: 22px;
+  font-size: 20px;
   text-align: right;
   color: var(--mc-ink);
 }
@@ -664,6 +664,7 @@
 }
 .mc-feed-main {
   min-width: 0;
+  line-height: 1.3;
 }
 .mc-feed-name {
   font-size: 17px;
@@ -702,7 +703,7 @@
 .mc-kpi {
   position: relative;
   box-sizing: border-box;
-  padding: 18px 22px;
+  padding: 14px 22px;
   border: 1px solid var(--mc-line);
   border-radius: var(--radius);
   background: var(--mc-surface);
@@ -710,7 +711,7 @@
 }
 .mc-kpi-value {
   margin: 4px 0 2px;
-  font-size: 48px;
+  font-size: 42px;
   line-height: 1;
 }
 .mc-kpi.money .mc-kpi-value {
@@ -728,23 +729,102 @@
   animation: mc-lift 2s var(--mc-spring);
 }
 
-/* --------------------------------- ticker -------------------------------- */
+/* -------------------------------- terminal ------------------------------- */
 
-.mc-ticker {
+.mc-terminal {
+  display: grid;
+  grid-template-rows: auto 1fr;
   overflow: hidden;
-  border-top: 1px solid var(--mc-line);
+  border: 1px solid var(--mc-line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
   font-family: var(--mc-mono);
-  font-size: 16px;
-  letter-spacing: 0.04em;
-  color: var(--mc-muted);
-  white-space: pre;
+}
+.mc-terminal-head {
   display: flex;
   align-items: center;
+  gap: 12px;
+  padding: 5px 16px;
+  border-bottom: 1px solid var(--mc-line);
+  background: var(--mc-surface);
+  font-size: 12px;
+  color: var(--mc-muted);
 }
-.mc-ticker-track {
+.mc-terminal-dots {
   display: flex;
-  width: max-content;
-  animation: mc-marquee 90s linear infinite;
+  gap: 6px;
+}
+.mc-terminal-dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mc-line-strong);
+}
+.mc-terminal-state {
+  margin-left: auto;
+  color: var(--mc-positive);
+}
+.mc-terminal-state.off {
+  color: var(--danger);
+}
+.mc-terminal-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 1px;
+  margin: 0;
+  padding: 4px 16px 8px;
+  overflow: hidden;
+  list-style: none;
+}
+.mc-term-line {
+  display: grid;
+  grid-template-columns: 76px 72px 130px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 14px;
+  font-size: 15px;
+  line-height: 19px;
+  white-space: nowrap;
+}
+.mc-term-time {
+  color: var(--text-faint);
+}
+.mc-term-tag {
+  font-weight: 500;
+  color: var(--mc-copper);
+}
+.mc-term-tag.tag-buy,
+.mc-term-tag.tag-join {
+  color: var(--mc-positive);
+}
+.mc-term-tag.tag-leave {
+  color: var(--text-faint);
+}
+.mc-term-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mc-ink);
+}
+.mc-term-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mc-muted);
+}
+.mc-term-meta {
+  color: var(--text-faint);
+}
+.mc-term-line.failed .mc-term-tag,
+.mc-term-line.failed .mc-term-meta {
+  color: var(--danger);
+}
+.mc-term-cursor {
+  display: inline-block;
+  width: 9px;
+  height: 15px;
+  margin-left: 8px;
+  vertical-align: -2px;
+  background: var(--mc-ink);
+  animation: mc-blink 1.1s steps(1) infinite;
 }
 
 /* --------------------------------- toasts -------------------------------- */
@@ -936,11 +1016,6 @@
     transform: translateY(-4px);
   }
 }
-@keyframes mc-marquee {
-  to {
-    transform: translateX(-50%);
-  }
-}
 @keyframes mc-burst {
   0% {
     opacity: 0.9;
@@ -957,7 +1032,7 @@
   .mc-glow,
   .mc-drone-bob,
   .mc-rotor,
-  .mc-ticker-track,
+  .mc-term-cursor,
   .mc-bar-fill::after,
   .mc-gate-ring,
   .mc-live-dot::after,
@@ -965,9 +1040,6 @@
   .mc-burst,
   .mc-kpi:has(.mc-kpi-flash) {
     animation: none;
-  }
-  .mc-ticker-track {
-    flex-wrap: wrap;
   }
   .mc-wall,
   .mc-roof,

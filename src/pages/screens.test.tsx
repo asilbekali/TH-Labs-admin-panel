@@ -358,18 +358,20 @@ describe('dashboard', () => {
   })
 })
 
-describe('agent city', () => {
-  it('puts each person in the building for the page they have open', async () => {
+describe('mission control', () => {
+  it('shows today in plain numbers, people in their buildings, and no emails', async () => {
     await open('/city')
 
+    // Visitors today, and today's takings from the same /admin/city call.
     await waitFor(() => expect(screen.getByText('128')).toBeTruthy())
-    // The sidebar's own page names, and the count of people inside.
-    expect(screen.getAllByText('Studio').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Website').length).toBeGreaterThan(0)
-    // Shortened for a public screen, and what the page said she is doing.
+    expect(screen.getAllByText('$37').length).toBeGreaterThan(0)
+    // The sidebar's own page names, shortened people, and what she is doing.
+    expect(screen.getAllByText(/Studio/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Website · 1 visitor/)).toBeTruthy()
     expect(screen.getAllByText('Ada L.').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Dubbing intro.mp4 into Uzbek').length).toBeGreaterThan(0)
-    expect(screen.getByText('$37')).toBeTruthy()
+    expect(screen.getByText(/Dubbing intro\.mp4 into Uzbek/)).toBeTruthy()
+    // A TV in an office is public.
+    expect(document.body.textContent).not.toContain('ada@example.com')
   })
 })
 

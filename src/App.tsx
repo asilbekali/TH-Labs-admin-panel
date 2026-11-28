@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 // The React entry point, not /next — this is a Vite SPA. Mounted here rather
 // than inside Layout so the login screen is measured too; it only injects its
@@ -20,7 +21,12 @@ import { FeedbackInboxProvider } from './lib/feedbackInbox'
 import { PermissionProvider } from './auth/permissions'
 import { Mail } from './pages/Mail'
 import { Games } from './pages/Games'
-import { AgentCity } from './pages/AgentCity'
+
+// The office TV pulls in framer-motion and its own fonts; the rest of the
+// panel should not pay for that, so it loads only when /city is opened.
+const MissionControl = lazy(() =>
+  import('./mission/MissionControl').then((m) => ({ default: m.MissionControl })),
+)
 
 /**
  * Blocks the app until the boot-time refresh has settled, so a signed-in user
@@ -75,7 +81,14 @@ export default function App() {
               <Route path="games" element={<Games />} />
             </Route>
             <Route element={<RequireAuth bare />}>
-              <Route path="city" element={<AgentCity />} />
+              <Route
+                path="city"
+                element={
+                  <Suspense fallback={<div className="center-screen" />}>
+                    <MissionControl />
+                  </Suspense>
+                }
+              />
             </Route>
             <Route path="/wait-list" element={<Navigate to="/community" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />

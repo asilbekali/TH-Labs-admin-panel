@@ -21,6 +21,9 @@ import { FeedbackInboxProvider } from './lib/feedbackInbox'
 import { PermissionProvider } from './auth/permissions'
 import { Mail } from './pages/Mail'
 import { Games } from './pages/Games'
+import { Companies } from './pages/Companies'
+import { CompanyDetail } from './pages/CompanyDetail'
+import { PromoCodes } from './pages/PromoCodes'
 
 // The office TV pulls in framer-motion and its own fonts; the rest of the
 // panel should not pay for that, so it loads only when /city is opened.
@@ -76,6 +79,9 @@ export default function App() {
               <Route path="community" element={<Community />} />
               <Route path="feedback" element={<Feedback />} />
               <Route path="billing" element={<Billing />} />
+              <Route path="companies" element={<Companies />} />
+              <Route path="companies/:id" element={<CompanyDetail />} />
+              <Route path="promo-codes" element={<PromoCodes />} />
               <Route path="activity" element={<Activity />} />
               <Route path="mail" element={<Mail />} />
               <Route path="games" element={<Games />} />

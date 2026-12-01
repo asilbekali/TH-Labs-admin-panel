@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { setAccessToken } from '../lib/api'
@@ -62,8 +62,27 @@ const PACKS = [
     sortOrder: 1,
     checkoutUrl: 'https://th-labs.lemonsqueezy.com/checkout/buy/158094fd-d3ba-4dfd-8e9d-f9d713036ea4',
     lsVariantId: '2203420',
+    wallet: 'DUB',
     active: true,
     configured: true,
+  },
+  {
+    // A real-time pack: credits are SECONDS and Whop sells it. `configured`
+    // is false on purpose — an API build that only checks the Lemon Squeezy
+    // fields says so, and the panel must still call a Whop-attached pack sellable.
+    id: 'pack_rt10',
+    slug: 'realtime_10',
+    credits: 600,
+    priceCents: 299,
+    currency: 'usd',
+    popular: false,
+    sortOrder: 1,
+    checkoutUrl: null,
+    lsVariantId: null,
+    whopPlanId: 'plan_RtTen123',
+    wallet: 'REALTIME',
+    active: true,
+    configured: false,
   },
 ]
 
@@ -268,7 +287,7 @@ describe('billing screen', () => {
     await open('/billing')
 
     await waitFor(() => {
-      expect(screen.getByText(/Purchases cannot grant credits/i)).toBeTruthy()
+      expect(screen.getByText(/AI-dubbing purchases cannot grant tokens/i)).toBeTruthy()
     })
 
     // It says what to do next, not just that something is wrong. Named in
@@ -290,6 +309,25 @@ describe('billing screen', () => {
     // their own table.
     expect(screen.getAllByText(/PRO\/MONTHLY/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/pack_240/).length).toBeGreaterThan(0)
+  })
+
+  it('splits packs by wallet and shows Whop minute packs as on sale', async () => {
+    await open('/billing')
+
+    await waitFor(() =>
+      expect(screen.getByText('Real-time dubbing · minute packs')).toBeTruthy(),
+    )
+    expect(screen.getByText('AI dubbing · token packs')).toBeTruthy()
+    expect(screen.getByText('plan_RtTen123')).toBeTruthy()
+
+    // Each slug lands in its own wallet's table.
+    const rtRow = screen.getByText('realtime_10').closest('tr')!
+    expect(within(rtRow).getByText('On sale')).toBeTruthy()
+    const dubRow = screen.getByText('pack_240', { selector: '.mono' }).closest('tr')!
+    expect(dubRow.closest('.section')!.textContent).toContain('token packs')
+
+    // The health card reports Whop from the pack list.
+    expect(screen.getByText('Real-time minutes are on sale through Whop')).toBeTruthy()
   })
 
   it('renders an unconfigured plan as unbuyable and opens its editor', async () => {
@@ -352,7 +390,7 @@ describe('dashboard', () => {
     await open('/')
 
     await waitFor(() => {
-      expect(screen.getByText(/Purchases cannot grant credits/i)).toBeTruthy()
+      expect(screen.getByText(/AI-dubbing purchases cannot grant tokens/i)).toBeTruthy()
     })
     expect(screen.getByText(/Changed the role of ada@example.com/)).toBeTruthy()
   })

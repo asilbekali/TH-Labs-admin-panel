@@ -58,7 +58,8 @@ export function Mail() {
     <>
       <p className="page-intro">
         Email users from the panel — a reply, an announcement, a heads-up. Every recipient gets their
-        own branded copy, so nobody sees who else it went to. Any ADMIN or SUPERADMIN can send.
+        own branded copy, so nobody sees who else it went to. Any ADMIN or SUPERADMIN can send, and Claude
+        can write the first draft.
       </p>
 
       <div className="mail-layout">
@@ -134,7 +135,7 @@ export function Mail() {
           <div className="section-head">
             <h2>Message</h2>
           </div>
-          <ComposeForm recipients={recipients} />
+          <ComposeForm recipients={recipients} assist />
         </section>
       </div>
     </>

@@ -1,16 +1,19 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { endpoints, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
-import { formatCents, formatNumber } from '../lib/format'
+import { formatCents, formatNumber, formatRealtime, formatTokens } from '../lib/format'
 import {
   LS_CHECKOUT_URL_PATTERN,
   LS_VARIANT_ID_PATTERN,
   SLUG_PATTERN,
+  WHOP_PLAN_ID_PATTERN,
+  walletOf,
   type BillingPlan,
   type CreateCreditPackInput,
   type CreditPack,
   type UpdateCreditPackInput,
   type UpdatePlanInput,
+  type Wallet,
 } from '../lib/types'
 import { GuardedIconButton } from '../auth/permissions'
 import { BillingStatus } from '../components/BillingStatus'
@@ -54,6 +57,22 @@ function wiringHint(checkoutUrl: string, variantId: string): string | undefined 
   return undefined
 }
 
+function whopPlanIdError(value: string): string | undefined {
+  const v = value.trim()
+  if (!v || WHOP_PLAN_ID_PATTERN.test(v)) return undefined
+  return 'A Whop plan id looks like plan_AbC123'
+}
+
+/**
+ * Whether a pack can actually be bought. A real-time pack needs only its Whop
+ * plan; a token pack needs both Lemon Squeezy halves, which the API reports as
+ * `configured`. Deriving the Whop case here keeps it right even on an API build
+ * whose `configured` still only looks at the Lemon Squeezy fields.
+ */
+function packIsWired(pack: CreditPack): boolean {
+  return walletOf(pack.wallet) === 'REALTIME' ? !!pack.whopPlanId : pack.configured
+}
+
 /** Shows the variant id, with the checkout link one click away. */
 function LemonSqueezyCell({ item }: { item: { checkoutUrl: string | null; lsVariantId: string | null } }) {
   if (!item.checkoutUrl && !item.lsVariantId) return <span className="text-faint">Not attached</span>
@@ -86,11 +105,19 @@ export function Billing() {
     packs.refetch()
   }
 
+  const [dubPacks, realtimePacks] = useMemo(() => {
+    const all = [...(packs.data ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)
+    return [
+      all.filter((p) => walletOf(p.wallet) === 'DUB'),
+      all.filter((p) => walletOf(p.wallet) === 'REALTIME'),
+    ]
+  }, [packs.data])
+
   if (missing) {
     return (
       <>
         <p className="page-intro">
-          Plans, credit packs and the Lemon Squeezy wiring behind them.
+          AI-dubbing plans and token packs (Lemon Squeezy), and real-time minute packs (Whop).
         </p>
         <MissingRouteNote
           what="admin billing"
@@ -109,8 +136,9 @@ export function Billing() {
   return (
     <>
       <p className="page-intro">
-        Plans, credit packs and the Lemon Squeezy wiring behind them. Every number here comes
-        from the API — nothing on this screen is hardcoded.
+        Two products, two wallets that never pay for each other. <strong>AI dubbing</strong> is
+        paid in tokens through Lemon Squeezy plans and token packs. <strong>Real-time
+        dubbing</strong> is paid in minutes through Whop. Every number here comes from the API.
       </p>
 
       <BillingStatus
@@ -118,10 +146,12 @@ export function Billing() {
         loading={overview.initialLoading}
         error={overview.error}
         onRetry={overview.refetch}
+        realtimePacks={packs.data ? realtimePacks : null}
       />
 
       <PlansSection query={plans} />
-      <CreditPacksSection query={packs} />
+      <CreditPacksSection wallet="DUB" query={packs} rows={dubPacks} />
+      <CreditPacksSection wallet="REALTIME" query={packs} rows={realtimePacks} />
     </>
   )
 }
@@ -137,7 +167,8 @@ function PlansSection({ query }: { query: ReturnType<typeof useQuery<BillingPlan
   return (
     <div className="section">
       <div className="section-head">
-        <h2>Plans</h2>
+        <h2>AI dubbing · plans</h2>
+        <Badge>Lemon Squeezy</Badge>
         <div className="spacer" />
         <button className="btn btn-sm" onClick={query.refetch} disabled={query.loading}>
           <IconRefresh />
@@ -146,6 +177,7 @@ function PlansSection({ query }: { query: ReturnType<typeof useQuery<BillingPlan
       </div>
 
       <InfoNote title="Plans are fixed — you attach Lemon Squeezy products to them">
+        Every plan grants AI-dubbing tokens only; real-time minutes are never part of a plan.
         There is no endpoint to create or delete a plan. Make the product in the Lemon Squeezy
         dashboard, then paste its share link <em>and</em> its variant id (Products → the product →
         Variants) into the plan. Both are needed to put it on sale; clear the link to take it off
@@ -164,7 +196,7 @@ function PlansSection({ query }: { query: ReturnType<typeof useQuery<BillingPlan
                 <tr>
                   <th>Plan</th>
                   <th>Price</th>
-                  <th>Credits</th>
+                  <th>Tokens</th>
                   <th>Grant</th>
                   <th>Lemon Squeezy</th>
                   <th>Status</th>
@@ -389,7 +421,7 @@ function PlanEditor({
             onChange={(e) => setPriceCents(e.target.value)}
           />
         </Field>
-        <Field label="Credits granted">
+        <Field label="Tokens granted">
           <input
             className="input"
             type="number"
@@ -411,7 +443,7 @@ function PlanEditor({
           label="Grants per period"
           hint={
             Number.isFinite(creditsPerPeriod)
-              ? `${formatNumber(creditsPerPeriod)} credits per period`
+              ? `${formatNumber(creditsPerPeriod)} tokens per period`
               : undefined
           }
         >
@@ -448,22 +480,64 @@ function PlanEditor({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Credit packs                                                                */
+/* One-time packs — one section per wallet                                     */
 /* -------------------------------------------------------------------------- */
 
-function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<CreditPack[]>> }) {
+/**
+ * Everything that differs between the two kinds of pack, in one place, so the
+ * section and the modal below never branch on the wallet ad hoc.
+ */
+const PACK_KIND: Record<
+  Wallet,
+  {
+    title: string
+    provider: string
+    singular: string
+    unitHeader: string
+    slugPlaceholder: string
+    emptyTitle: string
+    emptyMessage: string
+  }
+> = {
+  DUB: {
+    title: 'AI dubbing · token packs',
+    provider: 'Lemon Squeezy',
+    singular: 'token pack',
+    unitHeader: 'Tokens',
+    slugPlaceholder: 'pack_500',
+    emptyTitle: 'No token packs',
+    emptyMessage: 'Create one to sell AI-dubbing tokens without a subscription.',
+  },
+  REALTIME: {
+    title: 'Real-time dubbing · minute packs',
+    provider: 'Whop',
+    singular: 'minute pack',
+    unitHeader: 'Minutes',
+    slugPlaceholder: 'realtime_10',
+    emptyTitle: 'No minute packs — nobody can buy real-time minutes',
+    emptyMessage:
+      'The Realtime page and the Chrome extension sell realtime_10, realtime_30 and realtime_60. Create them here and attach each one’s Whop plan.',
+  },
+}
+
+function CreditPacksSection({
+  wallet,
+  query,
+  rows,
+}: {
+  wallet: Wallet
+  query: ReturnType<typeof useQuery<CreditPack[]>>
+  rows: CreditPack[]
+}) {
   const { toast, toastError } = useToast()
+  const kind = PACK_KIND[wallet]
+  const realtime = wallet === 'REALTIME'
 
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<CreditPack | null>(null)
   const [deleting, setDeleting] = useState<CreditPack | null>(null)
 
   const remove = useMutation((id: string) => endpoints.deleteCreditPack(id))
-
-  const rows = useMemo(
-    () => [...(query.data ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
-    [query.data],
-  )
 
   async function confirmDelete() {
     if (!deleting) return
@@ -473,14 +547,15 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
       setDeleting(null)
       query.refetch()
     } catch (err) {
-      toastError(err, 'Could not delete the credit pack')
+      toastError(err, 'Could not delete the pack')
     }
   }
 
   return (
     <div className="section">
       <div className="section-head">
-        <h2>Credit packs</h2>
+        <h2>{kind.title}</h2>
+        <Badge tone={realtime ? 'violet' : ''}>{kind.provider}</Badge>
         <div className="spacer" />
         <button className="btn btn-sm" onClick={query.refetch} disabled={query.loading}>
           <IconRefresh />
@@ -488,9 +563,19 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
         </button>
         <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
           <IconPlus />
-          New pack
+          New {kind.singular}
         </button>
       </div>
+
+      {realtime && (
+        <InfoNote title="Minute packs sell through Whop’s embedded checkout">
+          In Whop, make a one-time plan per pack and paste its <code>plan_…</code> id here — paid
+          Whop payments are matched on it. Whop must send <code>payment.succeeded</code>,{' '}
+          <code>refund.created</code> and <code>refund.updated</code> to{' '}
+          <code>/v1/whop/webhook</code>; that webhook is the only thing that credits minutes.
+          Minutes are stored as seconds and never pay for an AI dub.
+        </InfoNote>
+      )}
 
       {query.error &&
         (isMissingRoute(query.error) ? (
@@ -500,18 +585,18 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
         ))}
 
       {query.initialLoading ? (
-        <TableSkeleton rows={4} cols={6} />
+        <TableSkeleton rows={3} cols={6} />
       ) : (
         !query.error && (
-          <div className="table-wrap">
+          <div className="table-wrap" style={realtime ? { marginTop: 12 } : undefined}>
             <table className="data">
               <thead>
                 <tr>
                   <th>Slug</th>
-                  <th>Credits</th>
+                  <th>{kind.unitHeader}</th>
                   <th>Price</th>
                   <th>Order</th>
-                  <th>Lemon Squeezy</th>
+                  <th>{kind.provider}</th>
                   <th>Status</th>
                   <th />
                 </tr>
@@ -525,7 +610,9 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
                         {pack.popular && <Badge tone="violet">popular</Badge>}
                       </div>
                     </td>
-                    <td className="nowrap">{formatNumber(pack.credits)}</td>
+                    <td className="nowrap">
+                      {realtime ? formatRealtime(pack.credits) : formatNumber(pack.credits)}
+                    </td>
                     <td className="nowrap">
                       {formatCents(pack.priceCents)}
                       {pack.currency && pack.currency.toUpperCase() !== 'USD' && (
@@ -534,12 +621,16 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
                     </td>
                     <td className="text-muted">{pack.sortOrder}</td>
                     <td style={{ maxWidth: 220 }}>
-                      <LemonSqueezyCell item={pack} />
+                      {realtime ? (
+                        <CopyValue value={pack.whopPlanId} empty="Not attached" />
+                      ) : (
+                        <LemonSqueezyCell item={pack} />
+                      )}
                     </td>
                     <td>
                       {!pack.active ? (
                         <Badge>Inactive</Badge>
-                      ) : !pack.configured ? (
+                      ) : !packIsWired(pack) ? (
                         <Badge tone="amber">Cannot be bought</Badge>
                       ) : (
                         <Badge tone="green">
@@ -569,18 +660,14 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
                 ))}
               </tbody>
             </table>
-            {!rows.length && (
-              <EmptyState
-                title="No credit packs"
-                message="Create one to sell credits without a subscription."
-              />
-            )}
+            {!rows.length && <EmptyState title={kind.emptyTitle} message={kind.emptyMessage} />}
           </div>
         )
       )}
 
       {creating && (
         <CreditPackModal
+          wallet={wallet}
           onClose={() => setCreating(false)}
           onDone={() => {
             setCreating(false)
@@ -591,6 +678,7 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
 
       {editing && (
         <CreditPackModal
+          wallet={wallet}
           pack={editing}
           onClose={() => setEditing(null)}
           onDone={() => {
@@ -602,7 +690,7 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
 
       {deleting && (
         <ConfirmDialog
-          title="Delete this credit pack?"
+          title={`Delete this ${kind.singular}?`}
           destructive
           confirmLabel="Delete pack"
           pending={remove.pending}
@@ -611,13 +699,13 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
           message={
             <>
               Pack <strong style={{ color: 'var(--text)' }}>{deleting.slug}</strong> (
-              {formatNumber(deleting.credits)} credits for {formatCents(deleting.priceCents)}) will
-              be permanently deleted.
+              {realtime ? formatRealtime(deleting.credits) : formatTokens(deleting.credits)} for{' '}
+              {formatCents(deleting.priceCents)}) will be permanently deleted.
               <p style={{ marginTop: 10 }}>
-                Deleting a pack takes its Lemon Squeezy variant id with it. An order still in
-                flight for it will then have nothing to match and will not grant credits — the
-                customer is charged for nothing. Setting the pack inactive instead retires it
-                safely.
+                Deleting a pack takes its {realtime ? 'Whop plan id' : 'Lemon Squeezy variant id'}{' '}
+                with it. A payment still in flight for it will then have nothing to match and will
+                not be credited — the customer is charged for nothing. Setting the pack inactive
+                instead retires it safely.
               </p>
             </>
           }
@@ -628,46 +716,63 @@ function CreditPacksSection({ query }: { query: ReturnType<typeof useQuery<Credi
 }
 
 function CreditPackModal({
+  wallet,
   pack,
   onClose,
   onDone,
 }: {
+  wallet: Wallet
   pack?: CreditPack
   onClose: () => void
   onDone: () => void
 }) {
   const { toast, toastError } = useToast()
   const isEdit = !!pack
+  const realtime = wallet === 'REALTIME'
+  const kind = PACK_KIND[wallet]
 
   const initialLink = pack?.checkoutUrl ?? ''
   const initialVariant = pack?.lsVariantId ?? ''
+  const initialWhop = pack?.whopPlanId ?? ''
 
   const [slug, setSlug] = useState(pack?.slug ?? '')
-  const [credits, setCredits] = useState(String(pack?.credits ?? ''))
+  // A real-time pack is edited in minutes; the API stores seconds.
+  const [amount, setAmount] = useState(
+    pack ? String(realtime ? pack.credits / 60 : pack.credits) : '',
+  )
   const [priceCents, setPriceCents] = useState(String(pack?.priceCents ?? ''))
   const [currency, setCurrency] = useState((pack?.currency ?? 'usd').toUpperCase())
   const [popular, setPopular] = useState(pack?.popular ?? false)
   const [sortOrder, setSortOrder] = useState(String(pack?.sortOrder ?? 0))
   const [checkoutUrl, setCheckoutUrl] = useState(initialLink)
   const [variantId, setVariantId] = useState(initialVariant)
+  const [whopPlanId, setWhopPlanId] = useState(initialWhop)
   const [active, setActive] = useState(pack?.active ?? true)
 
-  const save = useMutation((input: CreateCreditPackInput | UpdateCreditPackInput) =>
-    isEdit
-      ? endpoints.updateCreditPack(pack.id, input as UpdateCreditPackInput)
-      : endpoints.createCreditPack(input as CreateCreditPackInput),
+  const save = useMutation(
+    (input: (CreateCreditPackInput & { whopPlanId?: string }) | UpdateCreditPackInput) =>
+      isEdit
+        ? endpoints.updateCreditPack(pack.id, input as UpdateCreditPackInput)
+        : endpoints.createCreditPack(input as CreateCreditPackInput),
   )
 
   const slugInvalid = !isEdit && slug.length > 0 && !SLUG_PATTERN.test(slug)
-  const linkError = checkoutUrlError(checkoutUrl)
-  const variantError = variantIdError(variantId)
+  const linkError = realtime ? undefined : checkoutUrlError(checkoutUrl)
+  const variantError = realtime ? undefined : variantIdError(variantId)
+  const whopError = realtime ? whopPlanIdError(whopPlanId) : undefined
+  // Real-time packs must be a whole number of minutes — the API rejects a
+  // seconds count that isn't a multiple of 60.
+  const amountNumber = Number(amount)
+  const amountInvalid =
+    amount !== '' && (!Number.isInteger(amountNumber) || amountNumber < 1)
+  const blocked = slugInvalid || amountInvalid || !!linkError || !!variantError || !!whopError
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (linkError || variantError) return
+    if (blocked) return
 
     const base = {
-      credits: Number(credits),
+      credits: realtime ? amountNumber * 60 : amountNumber,
       priceCents: Number(priceCents),
       currency: currency.trim().toUpperCase(),
       popular,
@@ -678,17 +783,29 @@ function CreditPackModal({
     try {
       let warning: string | null | undefined
       if (isEdit) {
-        // Only send the LS fields when they actually changed, so saving an
-        // unrelated field can't clear the attached product.
+        // Only send provider fields when they actually changed, so saving an
+        // unrelated field can't detach the product.
         const patch: UpdateCreditPackInput = { ...base }
-        if (checkoutUrl.trim() !== initialLink) patch.checkoutUrl = checkoutUrl.trim()
-        if (variantId.trim() !== initialVariant) patch.lsVariantId = variantId.trim()
+        if (realtime) {
+          if (whopPlanId.trim() !== initialWhop) patch.whopPlanId = whopPlanId.trim()
+        } else {
+          if (checkoutUrl.trim() !== initialLink) patch.checkoutUrl = checkoutUrl.trim()
+          if (variantId.trim() !== initialVariant) patch.lsVariantId = variantId.trim()
+        }
         warning = (await save.mutate(patch))?.warning
         toast(`Updated pack ${pack.slug}`)
       } else {
-        const input: CreateCreditPackInput = { ...base, slug: slug.trim() }
-        if (checkoutUrl.trim()) input.checkoutUrl = checkoutUrl.trim()
-        if (variantId.trim()) input.lsVariantId = variantId.trim()
+        const input: CreateCreditPackInput & { whopPlanId?: string } = {
+          ...base,
+          slug: slug.trim(),
+          wallet,
+        }
+        if (realtime) {
+          if (whopPlanId.trim()) input.whopPlanId = whopPlanId.trim()
+        } else {
+          if (checkoutUrl.trim()) input.checkoutUrl = checkoutUrl.trim()
+          if (variantId.trim()) input.lsVariantId = variantId.trim()
+        }
         warning = (await save.mutate(input))?.warning
         toast(`Created pack ${slug.trim()}`)
       }
@@ -701,11 +818,13 @@ function CreditPackModal({
 
   return (
     <Modal
-      title={isEdit ? `Edit pack ${pack.slug}` : 'New credit pack'}
+      title={isEdit ? `Edit pack ${pack.slug}` : `New ${kind.singular}`}
       subtitle={
         isEdit
           ? 'The slug is permanent and cannot be changed.'
-          : 'A one-time purchase of credits, outside any subscription.'
+          : realtime
+            ? 'A one-time purchase of real-time dubbing minutes, sold through Whop.'
+            : 'A one-time purchase of AI-dubbing tokens, sold through Lemon Squeezy.'
       }
       onClose={onClose}
       footer={
@@ -717,7 +836,7 @@ function CreditPackModal({
             className="btn btn-primary"
             form="pack-form"
             type="submit"
-            disabled={save.pending || slugInvalid || !!linkError || !!variantError}
+            disabled={save.pending || blocked}
           >
             {save.pending && <span className="spinner" />}
             {isEdit ? 'Save pack' : 'Create pack'}
@@ -731,7 +850,9 @@ function CreditPackModal({
           hint={
             isEdit
               ? 'Permanent — it travels in the checkout custom data and the payment history.'
-              : 'Lowercase letters, digits, underscore and hyphen. 3–60 characters. This cannot be changed later.'
+              : realtime
+                ? 'The site and extension ask for realtime_10, realtime_30 and realtime_60. This cannot be changed later.'
+                : 'Lowercase letters, digits, underscore and hyphen. 3–60 characters. This cannot be changed later.'
           }
           error={slugInvalid ? 'Must match ^[a-z0-9_-]{3,60}$' : undefined}
         >
@@ -742,19 +863,29 @@ function CreditPackModal({
             disabled={isEdit}
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
-            placeholder="pack_240"
+            placeholder={kind.slugPlaceholder}
           />
         </Field>
 
         <div className="form-grid">
-          <Field label="Credits">
+          <Field
+            label={realtime ? 'Minutes' : 'Tokens'}
+            hint={
+              realtime && !amountInvalid && amount
+                ? `Stored as ${formatNumber(amountNumber * 60)} seconds.`
+                : undefined
+            }
+            error={amountInvalid ? 'A whole number, 1 or more.' : undefined}
+          >
             <input
               className="input"
               type="number"
               min={1}
+              step={1}
               required
-              value={credits}
-              onChange={(e) => setCredits(e.target.value)}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder={realtime ? '10' : '500'}
             />
           </Field>
           <Field label="Price (cents)" hint={formatCents(Number(priceCents))}>
@@ -785,39 +916,60 @@ function CreditPackModal({
           </Field>
         </div>
 
-        <Field
-          label="Lemon Squeezy checkout link"
-          hint={
-            isEdit
-              ? 'The product\'s share link. Leave empty to take the pack off sale.'
-              : 'The product\'s share link. Leave empty to create the pack unattached.'
-          }
-          error={linkError}
-        >
-          <input
-            className="input"
-            value={checkoutUrl}
-            onChange={(e) => setCheckoutUrl(e.target.value)}
-            placeholder={CHECKOUT_PLACEHOLDER}
-          />
-        </Field>
+        {realtime ? (
+          <Field
+            label="Whop plan id"
+            hint={
+              isEdit
+                ? 'Whop dashboard → the product → its plan. Leave empty to take the pack off sale.'
+                : 'Whop dashboard → the product → its plan. Leave empty to create the pack unattached.'
+            }
+            error={whopError}
+          >
+            <input
+              className="input mono"
+              value={whopPlanId}
+              onChange={(e) => setWhopPlanId(e.target.value)}
+              placeholder="plan_AbC123"
+            />
+          </Field>
+        ) : (
+          <>
+            <Field
+              label="Lemon Squeezy checkout link"
+              hint={
+                isEdit
+                  ? "The product's share link. Leave empty to take the pack off sale."
+                  : "The product's share link. Leave empty to create the pack unattached."
+              }
+              error={linkError}
+            >
+              <input
+                className="input"
+                value={checkoutUrl}
+                onChange={(e) => setCheckoutUrl(e.target.value)}
+                placeholder={CHECKOUT_PLACEHOLDER}
+              />
+            </Field>
 
-        <Field
-          label="Variant id"
-          hint={
-            wiringHint(checkoutUrl, variantId) ??
-            'Products → the product → Variants in the LS dashboard. Paid orders are matched on it.'
-          }
-          error={variantError}
-        >
-          <input
-            className="input mono"
-            inputMode="numeric"
-            value={variantId}
-            onChange={(e) => setVariantId(e.target.value)}
-            placeholder="2203420"
-          />
-        </Field>
+            <Field
+              label="Variant id"
+              hint={
+                wiringHint(checkoutUrl, variantId) ??
+                'Products → the product → Variants in the LS dashboard. Paid orders are matched on it.'
+              }
+              error={variantError}
+            >
+              <input
+                className="input mono"
+                inputMode="numeric"
+                value={variantId}
+                onChange={(e) => setVariantId(e.target.value)}
+                placeholder="2203420"
+              />
+            </Field>
+          </>
+        )}
 
         <div className="check-row">
           <label className="check">

@@ -65,6 +65,23 @@ export function formatNumber(value: unknown): string {
   return value.toLocaleString()
 }
 
+/** "1,200 tokens" — the AI-dubbing wallet's unit. */
+export function formatTokens(value: unknown): string {
+  if (typeof value !== 'number' || Number.isNaN(value)) return '—'
+  return `${value.toLocaleString()} ${value === 1 ? 'token' : 'tokens'}`
+}
+
+/**
+ * Real-time balances are stored in SECONDS (`realtimeSeconds`, pack credits,
+ * gift amounts) but sold and thought about in minutes (realtime_10 / _30 / _60).
+ * Used in the users table, the gift dialog and the minute-pack table.
+ */
+export function formatRealtime(seconds: unknown): string {
+  if (typeof seconds !== 'number' || Number.isNaN(seconds)) return '—'
+  // TODO(human): turn seconds into a readable real-time balance.
+  return `${seconds.toLocaleString()}s`
+}
+
 /** Turns `lsVariantId` into "Ls variant id" for generic field rendering. */
 export function humanizeKey(key: string): string {
   const spaced = key

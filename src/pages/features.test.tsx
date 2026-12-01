@@ -36,6 +36,17 @@ const FEEDBACK = {
   createdAt: new Date().toISOString(),
 }
 
+const DRAFT = {
+  subject: 'Real-time dubbing is here',
+  heading: 'Speak and be understood',
+  message: 'Talk in your own language.',
+  offer: { title: '15 minutes free', note: 'Every day.' },
+  highlights: [],
+  cta: { label: 'Try it now', target: 'realtime' },
+  announcement: true,
+  warnings: ['Sessions are capped at 5 minutes each.'],
+}
+
 interface Write {
   method: string
   url: string
@@ -49,11 +60,13 @@ function stubApi({
   signedIn = true,
   mailStatus = 200,
   giftStatus = 201,
+  draftStatus = 200,
 }: {
   me: typeof ADMIN
   signedIn?: boolean
   mailStatus?: number
   giftStatus?: number
+  draftStatus?: number
 }) {
   writes = []
   vi.stubGlobal(
@@ -78,12 +91,26 @@ function stubApi({
       }
       if (url.includes('/credits')) {
         if (giftStatus === 404) return reply(404, { statusCode: 404, message: `Cannot POST ${url}` })
-        return reply(201, {
-          user: { id: 42, email: 'ada@example.com', name: 'Ada' },
-          granted: 500,
-          balance: 800,
-        })
+        const sent = init?.body ? JSON.parse(String(init.body)) : {}
+        return sent.wallet === 'REALTIME'
+          ? reply(200, {
+              user: { id: 42, email: 'ada@example.com', name: 'Ada' },
+              granted: sent.credits,
+              wallet: 'REALTIME',
+              balance: 120 + sent.credits,
+            })
+          : reply(200, {
+              user: { id: 42, email: 'ada@example.com', name: 'Ada' },
+              granted: 500,
+              wallet: 'DUB',
+              balance: 800,
+            })
       }
+      if (url.includes('/admin/mail/draft')) {
+        if (draftStatus === 404) return reply(404, { statusCode: 404, message: 'Cannot POST /v1/admin/mail/draft' })
+        return reply(200, DRAFT)
+      }
+      if (url.includes('/admin/mail/preview')) return reply(200, { html: '<p>rendered</p>' })
       if (url.includes('/admin/mail')) {
         if (mailStatus === 404) return reply(404, { statusCode: 404, message: 'Cannot POST /v1/admin/mail' })
         return reply(200, { total: 1, sent: 1, failed: [] })
@@ -91,7 +118,7 @@ function stubApi({
       if (url.includes('/users/all-users-data')) {
         return reply(200, [
           me,
-          { id: 42, email: 'ada@example.com', name: 'Ada', role: 'USER', credits: 300, createdAt: '2026-09-01T00:00:00.000Z' },
+          { id: 42, email: 'ada@example.com', name: 'Ada', role: 'USER', dubCredits: 300, realtimeSeconds: 120, createdAt: '2026-09-01T00:00:00.000Z' },
         ])
       }
       if (url.includes('/feedback')) {
@@ -200,11 +227,11 @@ describe('role locks for an ADMIN', () => {
   })
 })
 
-describe('gifting credits', () => {
+describe('gifting tokens and real-time minutes', () => {
   async function openGiftDialog() {
     const adaRow = (await screen.findByText('ada@example.com')).closest('tr')!
-    fireEvent.click(within(adaRow).getByRole('button', { name: 'Gift credits' }))
-    await screen.findByText('Gift free credits')
+    fireEvent.click(within(adaRow).getByRole('button', { name: 'Gift tokens or minutes' }))
+    await screen.findByText('Gift for free')
     return document.querySelector('#gift-credits-form') as HTMLFormElement
   }
 
@@ -213,16 +240,16 @@ describe('gifting credits', () => {
     await open('/users')
 
     const adaRow = (await screen.findByText('ada@example.com')).closest('tr')!
-    const button = within(adaRow).getByRole('button', { name: 'Gift credits' })
+    const button = within(adaRow).getByRole('button', { name: 'Gift tokens or minutes' })
     expect(button.className).toContain('locked')
 
     fireEvent.click(button)
     expect(await screen.findByText(/You don't have access to do this/)).toBeTruthy()
-    expect(screen.getByText(/Gifting credits/)).toBeTruthy()
+    expect(screen.getByText(/Gifting tokens or minutes/)).toBeTruthy()
     expect(writes).toEqual([])
   })
 
-  it('lets a SUPERADMIN gift credits with a note', async () => {
+  it('lets a SUPERADMIN gift AI-dubbing tokens with a note', async () => {
     stubApi({ me: SUPERADMIN })
     await open('/users')
 
@@ -231,7 +258,7 @@ describe('gifting credits', () => {
     expect(submit.disabled).toBe(true)
 
     fireEvent.change(form.querySelector('input[type="number"]')!, { target: { value: '500' } })
-    expect(screen.getByText('New balance: 800 credits.')).toBeTruthy()
+    expect(screen.getByText('New balance: 800 tokens.')).toBeTruthy()
     fireEvent.change(form.querySelector('input[maxlength="200"]')!, {
       target: { value: ' Thanks for the bug reports ' },
     })
@@ -240,10 +267,34 @@ describe('gifting credits', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({
       method: 'POST',
-      body: { credits: 500, note: 'Thanks for the bug reports' },
+      body: { credits: 500, wallet: 'DUB', note: 'Thanks for the bug reports' },
     })
     expect(writes[0].url).toMatch(/\/admin\/billing\/users\/42\/credits$/)
-    expect(await screen.findByText(/Gifted 500 credits to ada@example.com — balance 800/)).toBeTruthy()
+    expect(
+      await screen.findByText(/Gifted 500 tokens of ai dubbing to ada@example.com — balance 800 tokens/),
+    ).toBeTruthy()
+  })
+
+  it('gifts real-time dubbing as minutes typed and seconds sent', async () => {
+    stubApi({ me: SUPERADMIN })
+    await open('/users')
+
+    const form = await openGiftDialog()
+    fireEvent.click(within(form).getByRole('tab', { name: /Real-time dubbing/ }))
+    expect(screen.getByText('Minutes to gift')).toBeTruthy()
+
+    const input = form.querySelector('input[type="number"]')!
+    const submit = document.querySelector('button[form="gift-credits-form"]') as HTMLButtonElement
+    // 100,000 is the API's cap on the number it receives — seconds here — so
+    // 1,667 minutes (100,020 s) must be refused before it is sent.
+    fireEvent.change(input, { target: { value: '1667' } })
+    expect(submit.disabled).toBe(true)
+
+    fireEvent.change(input, { target: { value: '10' } })
+    fireEvent.click(submit)
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', body: { credits: 600, wallet: 'REALTIME' } })
   })
 
   it('refuses a fractional or out-of-range amount without calling the API', async () => {
@@ -270,8 +321,8 @@ describe('gifting credits', () => {
     fireEvent.change(form.querySelector('input[type="number"]')!, { target: { value: '50' } })
     fireEvent.click(document.querySelector('button[form="gift-credits-form"]')!)
 
-    expect(await screen.findByText('The API cannot gift credits yet')).toBeTruthy()
-    expect(screen.getByText('Gift free credits')).toBeTruthy()
+    expect(await screen.findByText('The API cannot gift yet')).toBeTruthy()
+    expect(screen.getByText('Gift for free')).toBeTruthy()
   })
 })
 
@@ -314,6 +365,66 @@ describe('staff email', () => {
 
     const link = (await screen.findByText(/Open in mail app/)).closest('a') as HTMLAnchorElement
     expect(link.getAttribute('href')).toMatch(/^mailto:ada@example\.com\?subject=Hello/)
+  })
+})
+
+describe('Claude email drafts', () => {
+  const ask = async (task: string) => {
+    fireEvent.change(await screen.findByPlaceholderText(/Announce real-time dubbing/), {
+      target: { value: task },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Write with Claude/ }))
+  }
+
+  it('drafts without sending, previews it, and sends exactly that on demand', async () => {
+    stubApi({ me: ADMIN })
+    await open('/mail?to=ada@example.com')
+    await ask('Announce the launch')
+
+    await screen.findByDisplayValue(DRAFT.subject)
+    expect(await screen.findByText(DRAFT.warnings[0])).toBeTruthy()
+    const frame = (await screen.findByTitle('Email preview')) as HTMLIFrameElement
+    expect(frame.getAttribute('srcdoc')).toContain('rendered')
+    expect(frame.getAttribute('sandbox')).toBe('')
+
+    const asked = writes.find((w) => w.url.endsWith('/admin/mail/draft'))
+    expect(asked?.body).toEqual({ task: 'Announce the launch' })
+    expect(writes.some((w) => w.url.endsWith('/admin/mail'))).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: /Send email/ }))
+    await waitFor(() => expect(writes.some((w) => w.url.endsWith('/admin/mail'))).toBe(true))
+    expect(writes.find((w) => w.url.endsWith('/admin/mail'))?.body).toEqual({
+      recipients: [{ email: 'ada@example.com' }],
+      subject: DRAFT.subject,
+      heading: DRAFT.heading,
+      message: DRAFT.message,
+      offer: DRAFT.offer,
+      cta: DRAFT.cta,
+      announcement: true,
+    })
+  })
+
+  it('can take the draft back', async () => {
+    stubApi({ me: ADMIN })
+    await open('/mail')
+    fireEvent.change(await screen.findByPlaceholderText('Write your message…'), {
+      target: { value: 'Mine' },
+    })
+    await ask('Announce the launch')
+    await screen.findByDisplayValue(DRAFT.subject)
+
+    fireEvent.click(screen.getByRole('button', { name: /Undo draft/ }))
+    expect(await screen.findByDisplayValue('Mine')).toBeTruthy()
+    expect(screen.queryByDisplayValue(DRAFT.subject)).toBeNull()
+  })
+
+  it('says so when the API build has no draft route', async () => {
+    stubApi({ me: ADMIN, draftStatus: 404 })
+    await open('/mail')
+    await ask('Announce the launch')
+
+    expect(await screen.findByText('Claude could not write this')).toBeTruthy()
+    expect(screen.getByText('POST /v1/admin/mail/draft')).toBeTruthy()
   })
 })
 

@@ -9,6 +9,8 @@ import { Badge } from './ui'
 import { BrandMark } from './Logo'
 import {
   IconActivity,
+  IconBuilding,
+  IconTicket,
   IconCard,
   IconDashboard,
   IconGamepad,
@@ -47,7 +49,9 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
       { to: '/feedback', label: 'Feedback', icon: IconMessage, badge: 'feedback' },
       { to: '/mail', label: 'Send email', icon: IconMail },
       { to: '/community', label: 'Community', icon: IconList },
+      { to: '/companies', label: 'Companies (B2B)', icon: IconBuilding },
       { to: '/billing', label: 'Billing', icon: IconCard },
+      { to: '/promo-codes', label: 'Promo codes', icon: IconTicket },
       { to: '/activity', label: 'Activity log', icon: IconActivity },
       { to: '/admins', label: 'Admin records', icon: IconShield, superAdminOnly: true },
     ],

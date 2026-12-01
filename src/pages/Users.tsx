@@ -2,15 +2,23 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { endpoints, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
-import { formatDateTime, formatNumber, initialsOf, relativeTime } from '../lib/format'
+import {
+  formatDateTime,
+  formatNumber,
+  formatRealtime,
+  formatTokens,
+  initialsOf,
+  relativeTime,
+} from '../lib/format'
 import type {
   ApiUser,
   CreateUserInput,
   GiftCreditsInput,
   Role,
   UpdateUserInput,
+  Wallet,
 } from '../lib/types'
-import { GIFT_CREDITS_MAX, ROLES } from '../lib/types'
+import { GIFT_CREDITS_MAX, ROLES, WALLET_LABEL, dubTokensOf } from '../lib/types'
 import { useAuth } from '../auth/AuthContext'
 import { GuardedIconButton, usePermissions } from '../auth/permissions'
 import { ConfirmDialog, Modal } from '../components/Modal'
@@ -178,7 +186,7 @@ export function Users() {
       {users.error && <ErrorState error={users.error} onRetry={users.refetch} />}
 
       {users.initialLoading ? (
-        <TableSkeleton rows={8} cols={6} />
+        <TableSkeleton rows={8} cols={7} />
       ) : (
         !users.error && (
           <div className="table-wrap">
@@ -188,7 +196,8 @@ export function Users() {
                   {sortHead('name', 'User')}
                   {sortHead('id', 'ID')}
                   {sortHead('role', 'Role')}
-                  <th>Credits</th>
+                  <th title="AI-dubbing tokens">Dub tokens</th>
+                  <th title="Bought real-time dubbing time">Real-time</th>
                   {sortHead('createdAt', 'Joined')}
                   <th />
                 </tr>
@@ -210,13 +219,16 @@ export function Users() {
                       <RoleBadge role={u.role} />
                     </td>
                     <td className="nowrap">
-                      {formatNumber(u.credits)}
+                      {formatNumber(dubTokensOf(u) ?? undefined)}
                       {u.freeDubUsed === false && (
                         <span className="text-faint" title="Has not used their one free dub">
                           {' '}
                           +free
                         </span>
                       )}
+                    </td>
+                    <td className="nowrap">
+                      {u.realtimeUnlimited ? 'Unlimited' : formatRealtime(u.realtimeSeconds)}
                     </td>
                     <td className="nowrap" title={formatDateTime(u.createdAt)}>
                       {relativeTime(u.createdAt)}
@@ -240,8 +252,8 @@ export function Users() {
                         <IconMail />
                       </Link>
                       <GuardedIconButton
-                        action="gifting credits"
-                        title="Gift credits"
+                        action="gifting tokens or minutes"
+                        title="Gift tokens or minutes"
                         onClick={() => setGifting(u)}
                       >
                         <IconGift />
@@ -720,40 +732,58 @@ export function GiftCreditsModal({
   onDone: () => void
 }) {
   const { toast, toastError } = useToast()
+  const [wallet, setWallet] = useState<Wallet>('DUB')
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
 
   const gift = useMutation((input: GiftCreditsInput) => endpoints.giftCredits(user.id, input))
 
-  const credits = Number(amount)
-  const valid = Number.isInteger(credits) && credits >= 1 && credits <= GIFT_CREDITS_MAX
+  // Real-time is typed in minutes (how support thinks about it) and sent as
+  // seconds (how the API stores it). The API's 1–100,000 cap is on the number
+  // it receives, so the minutes cap is derived from it.
+  const realtime = wallet === 'REALTIME'
+  const max = realtime ? Math.floor(GIFT_CREDITS_MAX / 60) : GIFT_CREDITS_MAX
+  const entered = Number(amount)
+  const valid = Number.isInteger(entered) && entered >= 1 && entered <= max
   const invalid = amount !== '' && !valid
-  const balance = typeof user.credits === 'number' ? user.credits : null
+  const credits = realtime ? entered * 60 : entered
+  const unit = realtime ? 'minutes' : 'tokens'
+
+  const balance = realtime
+    ? typeof user.realtimeSeconds === 'number'
+      ? user.realtimeSeconds
+      : null
+    : dubTokensOf(user)
+  const show = (n: number) => (realtime ? formatRealtime(n) : formatTokens(n))
+
+  function pickWallet(next: Wallet) {
+    setWallet(next)
+    setAmount('')
+    gift.reset()
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!valid) return
     try {
-      const input: GiftCreditsInput = { credits }
+      const input: GiftCreditsInput = { credits, wallet }
       if (note.trim()) input.note = note.trim()
       const result = await gift.mutate(input)
       toast(
-        `Gifted ${formatNumber(credits)} credits to ${user.email}` +
-          (typeof result?.balance === 'number'
-            ? ` — balance ${formatNumber(result.balance)}`
-            : ''),
+        `Gifted ${show(credits)} of ${WALLET_LABEL[wallet].toLowerCase()} to ${user.email}` +
+          (typeof result?.balance === 'number' ? ` — balance ${show(result.balance)}` : ''),
       )
       onDone()
     } catch (err) {
       // A missing route gets the note below instead of a bare "Cannot POST".
-      if (!isMissingRoute(err)) toastError(err, 'Could not gift the credits')
+      if (!isMissingRoute(err)) toastError(err, 'Could not send the gift')
     }
   }
 
   return (
     <Modal
-      title="Gift free credits"
-      subtitle="Added to the balance straight away, with no payment. This cannot be undone here."
+      title="Gift for free"
+      subtitle="Added to the chosen wallet straight away, with no payment. This cannot be undone here."
       onClose={onClose}
       footer={
         <>
@@ -767,7 +797,7 @@ export function GiftCreditsModal({
             disabled={gift.pending || !valid}
           >
             {gift.pending && <span className="spinner" />}
-            {valid ? `Gift ${formatNumber(credits)} credits` : 'Gift credits'}
+            {valid ? `Gift ${show(credits)}` : `Gift ${unit}`}
           </button>
         </>
       }
@@ -780,36 +810,52 @@ export function GiftCreditsModal({
             <div className="cell-user-email">{user.email}</div>
           </div>
           <div className="spacer" />
-          {balance != null && (
-            <span className="text-faint nowrap">{formatNumber(balance)} credits now</span>
-          )}
+          {balance != null && <span className="text-faint nowrap">{show(balance)} now</span>}
         </div>
 
         <Field
-          label="Credits to gift"
+          label="Wallet"
+          hint="The two never pay for each other: tokens cannot buy a live call, minutes cannot buy a dub."
+        >
+          <div className="segmented" role="tablist" aria-label="Wallet">
+            {(['DUB', 'REALTIME'] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                role="tab"
+                aria-selected={wallet === w}
+                className={wallet === w ? 'on' : ''}
+                onClick={() => pickWallet(w)}
+              >
+                {WALLET_LABEL[w]} · {w === 'DUB' ? 'tokens' : 'minutes'}
+              </button>
+            ))}
+          </div>
+        </Field>
+
+        <Field
+          label={realtime ? 'Minutes to gift' : 'Tokens to gift'}
           hint={
             valid && balance != null
-              ? `New balance: ${formatNumber(balance + credits)} credits.`
-              : `A whole number from 1 to ${formatNumber(GIFT_CREDITS_MAX)}.`
+              ? `New balance: ${show(balance + credits)}.`
+              : valid && realtime
+                ? `Sent as ${formatNumber(credits)} seconds.`
+                : `A whole number from 1 to ${formatNumber(max)}.`
           }
-          error={
-            invalid
-              ? `Enter a whole number from 1 to ${formatNumber(GIFT_CREDITS_MAX)}.`
-              : undefined
-          }
+          error={invalid ? `Enter a whole number from 1 to ${formatNumber(max)}.` : undefined}
         >
           <input
             className="input"
             type="number"
             inputMode="numeric"
             min={1}
-            max={GIFT_CREDITS_MAX}
+            max={max}
             step={1}
             required
             autoFocus
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            placeholder="500"
+            placeholder={realtime ? '10' : '500'}
           />
         </Field>
 
@@ -827,7 +873,7 @@ export function GiftCreditsModal({
         </Field>
 
         {isMissingRoute(gift.error) && (
-          <InfoNote tone="warn" title="The API cannot gift credits yet">
+          <InfoNote tone="warn" title="The API cannot gift yet">
             This API build has no <code>POST /v1/admin/billing/users/:id/credits</code> — deploy
             the API, then try again. Nothing was granted.
           </InfoNote>

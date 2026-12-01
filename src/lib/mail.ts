@@ -1,4 +1,4 @@
-import type { MailRecipient } from './types'
+import type { MailContent, MailDraft, MailRecipient } from './types'
 
 export interface MailTemplate {
   id: string
@@ -55,6 +55,30 @@ export const MAIL_TEMPLATES: MailTemplate[] = [
       '— The TH-Labs team',
   },
 ]
+
+/** A draft as form content: nulls and empty lists become absent fields. */
+export function contentFromDraft(draft: MailDraft): MailContent {
+  return {
+    subject: draft.subject,
+    heading: draft.heading || undefined,
+    message: draft.message,
+    offer: draft.offer ?? undefined,
+    highlights: draft.highlights.length ? draft.highlights : undefined,
+    cta: draft.cta ?? undefined,
+    announcement: draft.announcement || undefined,
+  }
+}
+
+/**
+ * Problems worth a look before an email goes to real people, one sentence
+ * each. Advisory: they are shown above the Send button and never block it.
+ */
+export function preflight(content: MailContent): string[] {
+  const problems: string[] = []
+  // TODO(human): push a sentence for each problem you find in `content`.
+  void content
+  return problems
+}
 
 /**
  * A `mailto:` link for the same message — the way out when the API cannot

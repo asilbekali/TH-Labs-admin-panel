@@ -52,12 +52,44 @@ export interface ApiUser {
   email: string
   name: string
   role: Role
+  /** AI-dubbing tokens. Older API builds called this `credits`. */
+  dubCredits?: number
+  /** Legacy name for `dubCredits` — read through `dubTokensOf`. */
   credits?: number
+  /** Bought seconds of real-time dubbing. Never pays for a dub. */
+  realtimeSeconds?: number
+  /** One-time real-time free trial still unused, in seconds. */
+  realtimeTrialSecondsLeft?: number
+  realtimeUnlimited?: boolean
   freeDubUsed?: boolean
   lsCustomerId?: string | null
   createdAt: string
   updatedAt?: string
   [key: string]: unknown
+}
+
+/**
+ * The two wallets. They never pay for each other:
+ *  - DUB: AI dubbing of uploaded videos, in tokens (`dubCredits`).
+ *  - REALTIME: live calls and the Chrome extension, in SECONDS (`realtimeSeconds`).
+ */
+export type Wallet = 'DUB' | 'REALTIME'
+
+export const WALLET_LABEL: Record<Wallet, string> = {
+  DUB: 'AI dubbing',
+  REALTIME: 'Real-time dubbing',
+}
+
+/** The API lowercases it on the public catalogue (`"dub"`), so normalise. */
+export function walletOf(value: unknown): Wallet {
+  return String(value ?? '').toUpperCase() === 'REALTIME' ? 'REALTIME' : 'DUB'
+}
+
+/** AI-dubbing tokens, whichever field name this API build uses. */
+export function dubTokensOf(user: Pick<ApiUser, 'dubCredits' | 'credits'>): number | null {
+  if (typeof user.dubCredits === 'number') return user.dubCredits
+  if (typeof user.credits === 'number') return user.credits
+  return null
 }
 
 export interface UsersCountResponse {
@@ -81,16 +113,20 @@ export const GIFT_CREDITS_MAX = 100_000
 
 /** POST /v1/admin/billing/users/:id/credits — SUPERADMIN only. */
 export interface GiftCreditsInput {
-  /** 1–GIFT_CREDITS_MAX, whole credits. */
+  /** 1–GIFT_CREDITS_MAX. Tokens for DUB, SECONDS for REALTIME. */
   credits: number
   /** Stored on the ledger entry, which the user sees in their own history. */
   note?: string
+  /** The API defaults to DUB. */
+  wallet?: Wallet
 }
 
 export interface GiftCreditsResult {
   user: Pick<ApiUser, 'id' | 'email' | 'name'>
+  /** Tokens for DUB, seconds for REALTIME. */
   granted: number
-  /** The account's balance after the gift. */
+  wallet?: Wallet | Lowercase<Wallet>
+  /** That wallet's balance after the gift. */
   balance: number
 }
 
@@ -167,6 +203,19 @@ export interface BillingOverview {
   creditPacks: { total: number; active: number; unconfigured: string[] }
   qualityCost: Record<string, number>
   tariff: { creditsPerMinute: number; qualityMultiplier: Record<string, number> }
+  /**
+   * Real-time minutes sell through Whop. The spec does not describe this
+   * block, so every field is optional and the panel also derives what it can
+   * from the pack list itself (see BillingStatus).
+   */
+  whop?: {
+    configured?: boolean
+    /** WHOP_WEBHOOK_SECRET set — without it no Whop payment is ever credited. */
+    webhookConfigured?: boolean
+    environment?: string
+    webhookUrl?: string
+    [key: string]: unknown
+  }
   [key: string]: unknown
 }
 
@@ -207,10 +256,16 @@ export interface UpdatePlanInput {
   active?: boolean
 }
 
+/**
+ * A one-time pack. Which provider sells it follows from its wallet:
+ *  - DUB packs (pack_100 …) are Lemon Squeezy: `checkoutUrl` + `lsVariantId`.
+ *  - REALTIME packs (realtime_10 …) are Whop's embedded checkout: `whopPlanId`.
+ */
 export interface CreditPack {
   id: string
   /** Permanent. It travels in the checkout's custom data and the history. */
   slug: string
+  /** Tokens for a DUB pack, SECONDS for a REALTIME pack. */
   credits: number
   priceCents: number
   currency: string
@@ -218,6 +273,10 @@ export interface CreditPack {
   sortOrder: number
   checkoutUrl: string | null
   lsVariantId: string | null
+  /** `plan_…` — Whop payments are matched on it. */
+  whopPlanId?: string | null
+  /** Absent on builds before the split; treat as DUB. Read through walletOf. */
+  wallet?: Wallet | Lowercase<Wallet>
   active: boolean
   configured: boolean
   [key: string]: unknown
@@ -240,10 +299,14 @@ export const LS_CHECKOUT_URL_PATTERN =
 /** An LS variant id is digits only. */
 export const LS_VARIANT_ID_PATTERN = /^\d{1,15}$/
 
+/** A Whop plan id, as shown in the Whop dashboard: `plan_AbC123`. */
+export const WHOP_PLAN_ID_PATTERN = /^plan_[A-Za-z0-9]{1,60}$/
+
 export const SLUG_PATTERN = /^[a-z0-9_-]{3,60}$/
 
 export interface CreateCreditPackInput {
   slug: string
+  /** Tokens for DUB, SECONDS (a whole number of minutes) for REALTIME. */
   credits: number
   priceCents: number
   currency?: string
@@ -251,11 +314,18 @@ export interface CreateCreditPackInput {
   sortOrder?: number
   checkoutUrl?: string
   lsVariantId?: string
+  /** The API defaults to DUB on create. */
+  wallet?: Wallet
   active?: boolean
 }
 
-/** Same as create minus `slug`, which cannot be changed after creation. */
-export type UpdateCreditPackInput = Omit<CreateCreditPackInput, 'slug'>
+/**
+ * Same as create minus `slug`, which cannot be changed after creation — plus
+ * `whopPlanId`, which the API accepts on update only. "" clears it (off sale).
+ */
+export type UpdateCreditPackInput = Omit<CreateCreditPackInput, 'slug'> & {
+  whopPlanId?: string
+}
 
 /* -------------------------------------------------------------------------- */
 /* Activity log — GET /v1/admin/logs                                           */
@@ -525,15 +595,33 @@ export interface MailRecipient {
   name?: string
 }
 
-/** ADMIN and SUPERADMIN. One branded email per recipient — nobody sees the list. */
-export interface SendMailInput {
-  /** 1–200. */
-  recipients: MailRecipient[]
+/** Where an email's button may lead. The API turns it into the URL. */
+export type MailCtaTarget = 'realtime' | 'studio' | 'plans' | 'site'
+
+/** The parts of an email past its text. Absent ones never go on the wire. */
+export interface MailExtras {
+  /** Highlighted panel, e.g. a free allowance. */
+  offer?: { title: string; note: string }
+  /** Up to three. */
+  highlights?: Array<{ title: string; text: string }>
+  cta?: { label: string; target: MailCtaTarget }
+  /** A launch or news rather than a reply: adds the opt-out footer. */
+  announcement?: boolean
+}
+
+/** What a recipient sees — an email without its recipients. */
+export interface MailContent extends MailExtras {
   subject: string
   /** Blank lines become paragraphs. */
   message: string
   /** Headline inside the card. The API defaults to a greeting. */
   heading?: string
+}
+
+/** ADMIN and SUPERADMIN. One branded email per recipient — nobody sees the list. */
+export interface SendMailInput extends MailContent {
+  /** 1–200. */
+  recipients: MailRecipient[]
   /** Set when replying to a feedback message, for the activity log. */
   feedbackId?: number
 }
@@ -542,6 +630,26 @@ export interface SendMailResult {
   total: number
   sent: number
   failed: Array<{ email: string; error: string }>
+}
+
+/** POST /v1/admin/mail/draft — Claude writes, staff review. Sends nothing. */
+export interface DraftMailInput {
+  /** 1–2000 characters. */
+  task: string
+  /** The email to revise; omit to write a new one. */
+  current?: MailContent
+}
+
+export interface MailDraft {
+  subject: string
+  heading: string
+  message: string
+  offer: NonNullable<MailExtras['offer']> | null
+  highlights: NonNullable<MailExtras['highlights']>
+  cta: NonNullable<MailExtras['cta']> | null
+  announcement: boolean
+  /** Claims in the task the API could not back up, and things to check. */
+  warnings: string[]
 }
 
 /** The API's own cap on one send. */
@@ -562,4 +670,342 @@ export const MAIL_RECIPIENT_LIMIT = 200
 export interface PriceToken {
   id?: number | string
   [key: string]: unknown
+}
+
+/* -------------------------------------------------------------------------- */
+/* B2B companies — /v1/admin/b2b                                               */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * Units, read carefully — Swagger does not show this.
+ *
+ * Wallets are stored in SECONDS. /admin/b2b runs through the API's
+ * StaffTokensInterceptor, which renames any key CONTAINING "Seconds" to
+ * "…Tokens" (10 tokens = 1 minute) — but the match is case-sensitive, so keys
+ * that START with "seconds" (secondsLeft, secondsSoldThisMonth,
+ * secondsSoldLifetime) and the pool history's delta/balance stay in seconds.
+ * Prices stay per MINUTE (cost and margin are per minute). Inputs that carry an
+ * amount (adjust.tokens, pilotPoolTokens) are TOKENS.
+ *
+ * Read every amount through tokensFrom() in lib/b2b.ts rather than by key.
+ */
+
+export type OrgStatus = 'TRIAL' | 'ACTIVE' | 'SUSPENDED'
+export const ORG_STATUSES: OrgStatus[] = ['TRIAL', 'ACTIVE', 'SUSPENDED']
+export type OrgRole = 'OWNER' | 'MEMBER'
+export type OrgMemberStatus = 'INVITED' | 'ACTIVE' | 'DEACTIVATED'
+export type OrgOrderStatus =
+  | 'DRAFT'
+  | 'AWAITING_PAYMENT'
+  | 'PAID'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'REFUNDED'
+export const ORG_ORDER_STATUSES: OrgOrderStatus[] = [
+  'AWAITING_PAYMENT',
+  'PAID',
+  'EXPIRED',
+  'CANCELLED',
+  'REFUNDED',
+]
+export type OrgPaymentMethod = 'CARD' | 'BANK_TRANSFER' | 'TEST'
+
+export interface B2bOverview {
+  activeOrgs: number
+  revenueThisMonthCents: number
+  ordersPaidThisMonth: number
+  /** Seconds (key starts with "seconds", so the interceptor leaves it). */
+  secondsSoldThisMonth?: number
+  tokensSoldThisMonth?: number
+  bankTransfersAwaiting: { count: number; amountCents: number }
+}
+
+export interface OrgListItem {
+  id: string
+  name: string
+  status: OrgStatus
+  owner: { userId: number; name: string | null; email: string } | null
+  seatsUsed: number
+  seats: number
+  pricePerMinuteCents: number
+  /** True when this company has a negotiated price, not the global default. */
+  customPrice: boolean
+  /** Seconds — see the note above. */
+  secondsLeft?: number
+  tokensLeft?: number
+  paidLifetimeCents: number
+  createdAt: string
+}
+
+export interface OrgPage {
+  items: OrgListItem[]
+  total: number
+  page: number
+  limit: number
+}
+
+export interface OrgListQuery {
+  page?: number
+  limit?: number
+  q?: string
+  status?: OrgStatus
+}
+
+export interface OrgMemberRow {
+  userId: number
+  name: string | null
+  email: string
+  role: OrgRole
+  status: OrgMemberStatus
+  department: string | null
+  realtimeTokens?: number
+  realtimeSeconds?: number
+}
+
+export interface OrgOrderSummary {
+  id: string
+  number: number
+  /** "#B-1042" */
+  label: string
+  status: OrgOrderStatus
+  method: OrgPaymentMethod | null
+  pricePerMinuteCents: number
+  totalTokens?: number
+  totalSeconds?: number
+  listAmountCents: number
+  discountCents: number
+  amountCents: number
+  currency: string
+  createdAt: string
+  expiresAt: string | null
+  invoiceSentAt: string | null
+  paidAt: string | null
+}
+
+export interface AdminOrgOrder extends OrgOrderSummary {
+  org: { id: string; name: string }
+  bankReference: string | null
+  whopPaymentId: string | null
+}
+
+export interface AdminOrderPage {
+  items: AdminOrgOrder[]
+  total: number
+  page: number
+  limit: number
+}
+
+export interface AdminOrderQuery {
+  page?: number
+  limit?: number
+  status?: OrgOrderStatus
+  orgId?: string
+}
+
+export interface OrgPoolEntry {
+  id: string
+  /** Seconds, signed — not converted by the interceptor. */
+  delta: number
+  /** Seconds. */
+  balance: number
+  /** ORDER_GRANT | MOVE_TO_MEMBER | MOVE_FROM_MEMBER | ADMIN_ADJUSTMENT | REFUND */
+  reason: string
+  refId: string | null
+  note: string | null
+  actorId: number | null
+  createdAt: string
+}
+
+export interface OrgDetail {
+  id: string
+  name: string
+  legalName: string | null
+  taxId: string | null
+  country: string
+  billingEmail: string | null
+  status: OrgStatus
+  /** Null = the global default; `effective.pricePerMinuteCents` is what applies. */
+  pricePerMinuteCents: number | null
+  seats: number
+  /** Null = the global default. */
+  maxTokensPerOrder: number | null
+  allowCard: boolean
+  allowBankTransfer: boolean
+  poolTokens?: number
+  poolSeconds?: number
+  lowBalanceAlertTokens?: number
+  weeklyReport: boolean
+  internalNote: string | null
+  deletedAt: string | null
+  createdAt: string
+  updatedAt: string
+  effective: {
+    pricePerMinuteCents: number
+    maxPoolTokensPerOrder?: number
+    maxPoolSecondsPerOrder?: number
+  }
+  seatsUsed: number
+  secondsLeft?: number
+  tokensLeft?: number
+  members: OrgMemberRow[]
+  paidLifetimeCents: number
+  secondsSoldLifetime?: number
+  tokensSoldLifetime?: number
+  last30Days: {
+    usedTokens?: number
+    usedSeconds?: number
+    sessions: number
+    /** What those minutes cost us. */
+    costCents: number
+    /** What they are worth at this company's price. */
+    valueAtPriceCents: number
+    /** 0..1 at this company's price. */
+    margin: number
+  }
+  orders: OrgOrderSummary[]
+  poolHistory: OrgPoolEntry[]
+}
+
+export interface CreateOrgInput {
+  company: {
+    name: string
+    legalName?: string
+    /** STIR */
+    taxId?: string
+    country?: string
+    billingEmail?: string
+  }
+  owner: { name: string; email: string }
+  agreement: {
+    pricePerMinuteCents?: number
+    seats: number
+    maxTokensPerOrder?: number
+    allowCard: boolean
+    allowBankTransfer: boolean
+    pilotPoolTokens?: number
+    internalNote?: string
+  }
+}
+
+export interface CreateOrgResult {
+  organization: { id: string; name: string }
+  ownerUserId: number
+  /** True when an existing private account was made owner (no invite sent). */
+  ownerLinked: boolean
+}
+
+export interface UpdateOrgInput {
+  name?: string
+  legalName?: string
+  taxId?: string
+  billingEmail?: string
+  /** null = back to the global default. */
+  pricePerMinuteCents?: number | null
+  seats?: number
+  /** null = back to the global default. */
+  maxTokensPerOrder?: number | null
+  allowCard?: boolean
+  allowBankTransfer?: boolean
+  internalNote?: string
+}
+
+export interface AdjustInput {
+  /** Employee userId, or null for the company pool. */
+  userId: number | null
+  /** Signed tokens. ADMIN: at most ±9,000 per call. */
+  tokens: number
+  reason: string
+}
+
+export interface B2bSettings {
+  defaultPricePerMinuteCents: number
+  adminPriceFloorCents: number
+  costPerMinuteMilliCents: number
+  maxTokensPerOrder: number
+  stepTokens: number
+  minOrderTokens: number
+  bankTransferExpiryDays: number
+  updatedById: number | null
+  updatedAt: string
+  /** 0..1 at the default price. */
+  marginAtDefault: number
+}
+
+export type UpdateB2bSettingsInput = Partial<
+  Pick<
+    B2bSettings,
+    | 'defaultPricePerMinuteCents'
+    | 'adminPriceFloorCents'
+    | 'costPerMinuteMilliCents'
+    | 'maxTokensPerOrder'
+    | 'stepTokens'
+    | 'minOrderTokens'
+    | 'bankTransferExpiryDays'
+  >
+>
+
+/** ADMIN's cap per adjust call, in tokens (the API's 54,000 s). */
+export const ADMIN_ADJUST_LIMIT_TOKENS = 9_000
+
+/* -------------------------------------------------------------------------- */
+/* Promo codes — /v1/admin/promo-codes                                         */
+/* -------------------------------------------------------------------------- */
+
+export type PromoScope = 'B2C' | 'B2B' | 'ALL'
+
+export interface PromoCode {
+  id: string
+  /** Stored upper-case. */
+  code: string
+  percentOff: number
+  scope: PromoScope
+  /** null = unlimited. */
+  maxRedemptions: number | null
+  perBuyerLimit: number
+  startsAt: string | null
+  expiresAt: string | null
+  active: boolean
+  note: string | null
+  createdById: number
+  createdAt: string
+  updatedAt: string
+  /** List only. */
+  used?: number
+  discountGivenCents?: number
+}
+
+export interface PromoRedemption {
+  id: string
+  /** "user:42" (B2C) or "org:<id>" (B2B). */
+  buyerKey: string
+  /** "realtime:<orderId>" or "org:<orderId>". */
+  orderRef: string
+  discountCents: number
+  createdAt: string
+}
+
+export interface PromoCodeDetail extends PromoCode {
+  /** Latest 200. */
+  redemptions: PromoRedemption[]
+}
+
+export interface CreatePromoInput {
+  code: string
+  percentOff: number
+  scope?: PromoScope
+  maxRedemptions?: number
+  perBuyerLimit?: number
+  startsAt?: string
+  expiresAt?: string
+  note?: string
+}
+
+/** The code and its percent never change: create a new code instead. */
+export interface UpdatePromoInput {
+  active?: boolean
+  maxRedemptions?: number | null
+  perBuyerLimit?: number
+  startsAt?: string | null
+  expiresAt?: string | null
+  note?: string
 }

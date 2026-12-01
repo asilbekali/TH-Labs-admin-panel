@@ -285,6 +285,7 @@ import type {
   CreateCreditPackInput,
   CreateUserInput,
   CreditPack,
+  DraftMailInput,
   FeedbackPage,
   FeedbackQuery,
   FeedbackRow,
@@ -297,6 +298,8 @@ import type {
   LogQuery,
   LogRow,
   LogStats,
+  MailContent,
+  MailDraft,
   Role,
   PriceToken,
   SendMailInput,
@@ -310,6 +313,23 @@ import type {
   UpdatePlanInput,
   UpdateUserInput,
   UsersCountResponse,
+  AdjustInput,
+  AdminOrderPage,
+  AdminOrderQuery,
+  B2bOverview,
+  B2bSettings,
+  CreateOrgInput,
+  CreateOrgResult,
+  CreatePromoInput,
+  OrgDetail,
+  OrgListQuery,
+  OrgPage,
+  OrgStatus,
+  PromoCode,
+  PromoCodeDetail,
+  UpdateB2bSettingsInput,
+  UpdateOrgInput,
+  UpdatePromoInput,
 } from './types'
 import { FEEDBACK_STATUSES, UNTRIAGED } from './types'
 
@@ -510,6 +530,15 @@ export const endpoints = {
    * has no SMTP credentials, a JSON 404 that this API build predates the route.
    */
   sendMail: (input: SendMailInput) => api.post<SendMailResult>('/admin/mail', input),
+  /** Claude writes the email on the API, which holds the key. 503 without one. */
+  draftMail: (input: DraftMailInput) => api.post<MailDraft>('/admin/mail/draft', input),
+  /** The exact HTML recipients get, from the template that will send it. */
+  previewMail: (content: MailContent, signal?: AbortSignal) =>
+    apiRequest<{ html: string }>('/admin/mail/preview', {
+      method: 'POST',
+      body: content,
+      signal,
+    }),
 
   /* --------------------------- price tokens ------------------------------- */
   /**
@@ -529,8 +558,32 @@ export const endpoints = {
     toSaveResult<BillingPlan>(await api.patch<unknown>(`/admin/billing/plans/${id}`, input), 'plan'),
   creditPacks: async (signal?: AbortSignal) =>
     unwrapList<CreditPack>(await api.get<unknown>('/admin/billing/credit-packs', signal)),
-  createCreditPack: async (input: CreateCreditPackInput) =>
-    toSaveResult<CreditPack>(await api.post<unknown>('/admin/billing/credit-packs', input), 'pack'),
+  /**
+   * The create DTO has no `whopPlanId` — only the update DTO does — so a
+   * real-time pack is created first and its Whop plan attached in a second
+   * call. If that second call fails the pack still exists (unattached, so off
+   * sale), and the error says so rather than pretending nothing happened.
+   */
+  createCreditPack: async (input: CreateCreditPackInput & { whopPlanId?: string }) => {
+    const { whopPlanId, ...create } = input
+    const created = toSaveResult<CreditPack>(
+      await api.post<unknown>('/admin/billing/credit-packs', create),
+      'pack',
+    )
+    if (!whopPlanId || !created.row?.id) return created
+    try {
+      return toSaveResult<CreditPack>(
+        await api.patch<unknown>(`/admin/billing/credit-packs/${created.row.id}`, { whopPlanId }),
+        'pack',
+      )
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      return {
+        row: created.row,
+        warning: `Pack ${create.slug} was created, but attaching Whop plan ${whopPlanId} failed (${reason}). Edit the pack to attach it.`,
+      }
+    }
+  },
   updateCreditPack: async (id: string, input: UpdateCreditPackInput) =>
     toSaveResult<CreditPack>(
       await api.patch<unknown>(`/admin/billing/credit-packs/${id}`, input),
@@ -572,6 +625,67 @@ export const endpoints = {
    */
   publicPlans: (signal?: AbortSignal) => api.get<unknown>('/payments/plans', signal),
   publicCreditPacks: (signal?: AbortSignal) => api.get<unknown>('/payments/credit-packs', signal),
+
+  /* --------------------------- B2B companies ----------------------------- */
+  /* ADMIN unless marked. Amounts: see the units note in types.ts.            */
+  b2bOverview: (signal?: AbortSignal) => api.get<B2bOverview>('/admin/b2b/overview', signal),
+  orgs: (query: OrgListQuery = {}, signal?: AbortSignal) =>
+    api.get<OrgPage>(`/admin/b2b/orgs${queryString({ ...query })}`, signal),
+  /** A new owner gets an invite link; staff never sees or sets the password. */
+  createOrg: (input: CreateOrgInput) => api.post<CreateOrgResult>('/admin/b2b/orgs', input),
+  org: (id: string, signal?: AbortSignal) =>
+    api.get<OrgDetail>(`/admin/b2b/orgs/${encodeURIComponent(id)}`, signal),
+  /** Answers the refreshed detail. ADMIN: not below the price floor or above the cap. */
+  updateOrg: (id: string, input: UpdateOrgInput) =>
+    api.patch<OrgDetail>(`/admin/b2b/orgs/${encodeURIComponent(id)}`, input),
+  /** SUPERADMIN. Soft delete; refused (409) with a PAID order in the last 90 days. */
+  deleteOrg: (id: string) =>
+    api.delete<{ id: string; deleted: boolean }>(`/admin/b2b/orgs/${encodeURIComponent(id)}`),
+  suspendOrg: (id: string) =>
+    api.post<{ id: string; status: OrgStatus }>(`/admin/b2b/orgs/${encodeURIComponent(id)}/suspend`),
+  resumeOrg: (id: string) =>
+    api.post<{ id: string; status: OrgStatus }>(`/admin/b2b/orgs/${encodeURIComponent(id)}/resume`),
+  /** Tokens in; the new balance comes back as balanceTokens. */
+  adjustOrg: (id: string, input: AdjustInput) =>
+    api.post<{ target: 'pool' | number; balanceTokens?: number }>(
+      `/admin/b2b/orgs/${encodeURIComponent(id)}/adjust`,
+      input,
+    ),
+  orgMemberResetPassword: (id: string, userId: number) =>
+    api.post<{ sent: boolean }>(
+      `/admin/b2b/orgs/${encodeURIComponent(id)}/members/${userId}/reset-password`,
+    ),
+  /** 409 when the person already signed in — use reset-password then. */
+  orgMemberResendInvite: (id: string, userId: number) =>
+    api.post<{ sent: boolean }>(
+      `/admin/b2b/orgs/${encodeURIComponent(id)}/members/${userId}/resend-invite`,
+    ),
+  orgOrders: (query: AdminOrderQuery = {}, signal?: AbortSignal) =>
+    api.get<AdminOrderPage>(`/admin/b2b/orders${queryString({ ...query })}`, signal),
+  /** Bank transfers only. Idempotent: a second call answers outcome "duplicate". */
+  markOrderPaid: (id: string, bankReference: string) =>
+    api.post<{ outcome?: string; label?: string }>(
+      `/admin/b2b/orders/${encodeURIComponent(id)}/mark-paid`,
+      { bankReference },
+    ),
+  /** SUPERADMIN. Takes the tokens back; the money itself is returned in the bank. */
+  refundOrder: (id: string, reason: string) =>
+    api.post<unknown>(`/admin/b2b/orders/${encodeURIComponent(id)}/refund`, { reason }),
+  /** SUPERADMIN. */
+  b2bSettings: (signal?: AbortSignal) => api.get<B2bSettings>('/admin/b2b/settings', signal),
+  /** SUPERADMIN. Answers the refreshed settings. */
+  updateB2bSettings: (input: UpdateB2bSettingsInput) =>
+    api.patch<B2bSettings>('/admin/b2b/settings', input),
+
+  /* ---------------------------- promo codes ------------------------------ */
+  promoCodes: async (signal?: AbortSignal) =>
+    unwrapList<PromoCode>(await api.get<unknown>('/admin/promo-codes', signal)),
+  promoCode: (id: string, signal?: AbortSignal) =>
+    api.get<PromoCodeDetail>(`/admin/promo-codes/${encodeURIComponent(id)}`, signal),
+  /** 409 when the code already exists. */
+  createPromoCode: (input: CreatePromoInput) => api.post<PromoCode>('/admin/promo-codes', input),
+  updatePromoCode: (id: string, input: UpdatePromoInput) =>
+    api.patch<PromoCode>(`/admin/promo-codes/${encodeURIComponent(id)}`, input),
 }
 
 /* -------------------------------------------------------------------------- */

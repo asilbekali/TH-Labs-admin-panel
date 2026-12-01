@@ -1,5 +1,5 @@
 import { formatNumber } from '../lib/format'
-import type { BillingOverview } from '../lib/types'
+import type { BillingOverview, CreditPack } from '../lib/types'
 import { Badge, CopyValue, ErrorState, StatusRow } from './ui'
 import { IconRefresh } from './icons'
 
@@ -14,11 +14,14 @@ export function BillingStatus({
   loading,
   error,
   onRetry,
+  realtimePacks = null,
 }: {
   data: BillingOverview | null
   loading: boolean
   error: Error | null
   onRetry: () => void
+  /** REALTIME packs from the pack list; null while it is still loading. */
+  realtimePacks?: CreditPack[] | null
 }) {
   if (loading) {
     return <div className="skeleton" style={{ height: 150, marginBottom: 20 }} />
@@ -29,7 +32,20 @@ export function BillingStatus({
   const planIssues = data.plans?.unconfigured ?? []
   const packIssues = data.creditPacks?.unconfigured ?? []
 
-  const ready = data.canGrantCredits && !planIssues.length && !packIssues.length
+  // Whop health. The overview may report it directly; the pack list always
+  // tells us whether any minute pack can actually be bought.
+  const whopWebhook = data.whop?.webhookConfigured
+  const sellableMinutePacks = (realtimePacks ?? []).filter((p) => p.active && p.whopPlanId)
+  const unattachedMinutePacks = (realtimePacks ?? []).filter((p) => p.active && !p.whopPlanId)
+  const realtimeOnSale = realtimePacks == null || sellableMinutePacks.length > 0
+
+  const ready =
+    data.canGrantCredits &&
+    !planIssues.length &&
+    !packIssues.length &&
+    realtimeOnSale &&
+    whopWebhook !== false &&
+    !unattachedMinutePacks.length
 
   return (
     <div className="section">
@@ -41,9 +57,10 @@ export function BillingStatus({
       {!data.canGrantCredits && (
         <div className="alert critical" style={{ marginBottom: 14 }}>
           <div className="alert-body">
-            <strong>Purchases cannot grant credits.</strong>
+            <strong>AI-dubbing purchases cannot grant tokens.</strong>
             Until <code>LEMONSQUEEZY_API_KEY</code> is set on the API there is no way to verify
-            that an order was paid, so the site keeps every Buy button disabled.
+            that a plan or token-pack order was paid, so the site keeps those Buy buttons disabled.
+            Real-time minutes go through Whop and are not affected.
           </div>
         </div>
       )}
@@ -52,7 +69,8 @@ export function BillingStatus({
         <div className="status-head">
           <h2>Billing health</h2>
           <div className="spacer" />
-          <Badge>{data.provider === 'lemonsqueezy' ? 'Lemon Squeezy' : data.provider}</Badge>
+          <Badge>AI dubbing · {data.provider === 'lemonsqueezy' ? 'Lemon Squeezy' : data.provider}</Badge>
+          <Badge tone="violet">Real-time · Whop</Badge>
           <button className="btn btn-sm" onClick={onRetry}>
             <IconRefresh />
             Refresh
@@ -69,17 +87,47 @@ export function BillingStatus({
             }
           >
             {data.canGrantCredits
-              ? 'Paid orders are verified with Lemon Squeezy and credited.'
+              ? 'AI-dubbing plan and token-pack orders are verified with Lemon Squeezy and credited.'
               : 'Set LEMONSQUEEZY_API_KEY on the API.'}
           </StatusRow>
 
-          <StatusRow severity="ok" title="No webhook needed">
+          <StatusRow severity="ok" title="Lemon Squeezy needs no webhook">
             {data.webhook?.note ??
               'Purchases are found by polling the Lemon Squeezy API for the account’s orders.'}
           </StatusRow>
 
+          {whopWebhook === false && (
+            <StatusRow severity="critical" title="Whop webhook NOT configured">
+              Real-time minutes are only ever credited by the Whop webhook. Point Whop at{' '}
+              <code>/v1/whop/webhook</code> and set its secret on the API.
+            </StatusRow>
+          )}
+
+          {realtimePacks != null && !sellableMinutePacks.length && (
+            <StatusRow severity="critical" title="No real-time minutes are on sale">
+              No active minute pack has a Whop plan attached, so the Realtime page and the
+              extension have nothing to sell. Add realtime_10 / _30 / _60 below.
+            </StatusRow>
+          )}
+
+          {unattachedMinutePacks.length > 0 && (
+            <StatusRow
+              severity="warn"
+              title={`${unattachedMinutePacks.length} minute pack(s) cannot be bought`}
+            >
+              Missing a Whop plan id: {unattachedMinutePacks.map((p) => p.slug).join(', ')}.
+            </StatusRow>
+          )}
+
+          {realtimePacks != null && sellableMinutePacks.length > 0 && whopWebhook !== false && (
+            <StatusRow severity="ok" title="Real-time minutes are on sale through Whop">
+              {sellableMinutePacks.length} minute pack(s) attached:{' '}
+              {sellableMinutePacks.map((p) => p.slug).join(', ')}.
+            </StatusRow>
+          )}
+
           {planIssues.length > 0 && (
-            <StatusRow severity="warn" title={`${planIssues.length} plan(s) cannot be bought`}>
+            <StatusRow severity="warn" title={`${planIssues.length} AI-dubbing plan(s) cannot be bought`}>
               Missing a checkout link or variant id: {planIssues.join(', ')}.
             </StatusRow>
           )}
@@ -87,17 +135,17 @@ export function BillingStatus({
           {packIssues.length > 0 && (
             <StatusRow
               severity="warn"
-              title={`${packIssues.length} credit pack(s) cannot be bought`}
+              title={`${packIssues.length} pack(s) cannot be bought`}
             >
-              Missing a checkout link or variant id: {packIssues.join(', ')}.
+              Not wired to a checkout: {packIssues.join(', ')}.
             </StatusRow>
           )}
 
           {ready && (
             <StatusRow severity="ok" title="Everything is wired up">
               {data.plans?.sellable ?? 0} of {data.plans?.total ?? 0} plans and{' '}
-              {data.creditPacks?.active ?? 0} of {data.creditPacks?.total ?? 0} credit packs are
-              ready to sell.
+              {data.creditPacks?.active ?? 0} of {data.creditPacks?.total ?? 0} packs are ready to
+              sell, across both wallets.
             </StatusRow>
           )}
         </div>
@@ -115,14 +163,17 @@ export function BillingStatus({
         )}
 
         <div className="status-facts">
-          <Fact label="Plans" value={`${data.plans?.sellable ?? 0} sellable / ${data.plans?.total ?? 0}`} />
+          <Fact label="Dub plans" value={`${data.plans?.sellable ?? 0} sellable / ${data.plans?.total ?? 0}`} />
           <Fact
-            label="Credit packs"
+            label="Packs (both wallets)"
             value={`${data.creditPacks?.active ?? 0} active / ${data.creditPacks?.total ?? 0}`}
           />
-          <Fact label="Credits per minute" value={formatNumber(data.tariff?.creditsPerMinute)} />
+          <Fact
+            label="Dub tokens per minute"
+            value={formatNumber(data.tariff?.creditsPerMinute)}
+          />
           {Object.entries(data.qualityCost ?? {}).map(([quality, cost]) => (
-            <Fact key={quality} label={`Cost · ${quality}`} value={`${formatNumber(cost)} credits`} />
+            <Fact key={quality} label={`Dub cost · ${quality}`} value={`${formatNumber(cost)} tokens`} />
           ))}
         </div>
       </div>

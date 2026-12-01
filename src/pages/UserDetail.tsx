@@ -101,11 +101,11 @@ export function UserDetail() {
         <button
           className="btn"
           onClick={() => {
-            if (requireSuperAdmin('gifting credits')) setGifting(true)
+            if (requireSuperAdmin('gifting tokens or minutes')) setGifting(true)
           }}
         >
           <IconGift />
-          Gift credits
+          Gift tokens or minutes
         </button>
         <button className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
           <IconTrash />

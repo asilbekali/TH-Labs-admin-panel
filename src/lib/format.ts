@@ -55,9 +55,13 @@ export function isWithinDays(value: unknown, days: number): boolean {
   return d.getTime() >= Date.now() - days * 86_400_000
 }
 
-export function formatCents(cents: unknown): string {
+export function formatCents(cents: unknown, currency = 'USD'): string {
   if (typeof cents !== 'number' || Number.isNaN(cents)) return '—'
-  return (cents / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD' })
+  try {
+    return (cents / 100).toLocaleString(undefined, { style: 'currency', currency: currency.toUpperCase() })
+  } catch {
+    return `${(cents / 100).toLocaleString()} ${currency}` // not an ISO code: don't crash the page
+  }
 }
 
 export function formatNumber(value: unknown): string {

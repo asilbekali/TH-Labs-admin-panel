@@ -558,32 +558,8 @@ export const endpoints = {
     toSaveResult<BillingPlan>(await api.patch<unknown>(`/admin/billing/plans/${id}`, input), 'plan'),
   creditPacks: async (signal?: AbortSignal) =>
     unwrapList<CreditPack>(await api.get<unknown>('/admin/billing/credit-packs', signal)),
-  /**
-   * The create DTO has no `whopPlanId` — only the update DTO does — so a
-   * real-time pack is created first and its Whop plan attached in a second
-   * call. If that second call fails the pack still exists (unattached, so off
-   * sale), and the error says so rather than pretending nothing happened.
-   */
-  createCreditPack: async (input: CreateCreditPackInput & { whopPlanId?: string }) => {
-    const { whopPlanId, ...create } = input
-    const created = toSaveResult<CreditPack>(
-      await api.post<unknown>('/admin/billing/credit-packs', create),
-      'pack',
-    )
-    if (!whopPlanId || !created.row?.id) return created
-    try {
-      return toSaveResult<CreditPack>(
-        await api.patch<unknown>(`/admin/billing/credit-packs/${created.row.id}`, { whopPlanId }),
-        'pack',
-      )
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err)
-      return {
-        row: created.row,
-        warning: `Pack ${create.slug} was created, but attaching Whop plan ${whopPlanId} failed (${reason}). Edit the pack to attach it.`,
-      }
-    }
-  },
+  createCreditPack: async (input: CreateCreditPackInput) =>
+    toSaveResult<CreditPack>(await api.post<unknown>('/admin/billing/credit-packs', input), 'pack'),
   updateCreditPack: async (id: string, input: UpdateCreditPackInput) =>
     toSaveResult<CreditPack>(
       await api.patch<unknown>(`/admin/billing/credit-packs/${id}`, input),

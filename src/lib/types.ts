@@ -85,6 +85,21 @@ export function walletOf(value: unknown): Wallet {
   return String(value ?? '').toUpperCase() === 'REALTIME' ? 'REALTIME' : 'DUB'
 }
 
+/** Octo settles card payments only in these (its notification `currency`). */
+export const OCTO_CURRENCIES = ['UZS', 'USD']
+
+/**
+ * Whether a pack can actually be bought. A token pack needs both Lemon Squeezy
+ * halves, which the API reports as `configured`. A real-time pack is sold
+ * through Octo, which creates the payment from the pack's own price at
+ * checkout — there is no external id to attach. Deriving it here keeps it
+ * right even on an API build whose `configured` only looks at Lemon Squeezy.
+ */
+export function packIsWired(pack: CreditPack): boolean {
+  if (walletOf(pack.wallet) !== 'REALTIME') return pack.configured
+  // TODO(human)
+}
+
 /** AI-dubbing tokens, whichever field name this API build uses. */
 export function dubTokensOf(user: Pick<ApiUser, 'dubCredits' | 'credits'>): number | null {
   if (typeof user.dubCredits === 'number') return user.dubCredits
@@ -204,16 +219,17 @@ export interface BillingOverview {
   qualityCost: Record<string, number>
   tariff: { creditsPerMinute: number; qualityMultiplier: Record<string, number> }
   /**
-   * Real-time minutes sell through Whop. The spec does not describe this
-   * block, so every field is optional and the panel also derives what it can
-   * from the pack list itself (see BillingStatus).
+   * Real-time minutes sell through Octo (octo.uz). Every field is optional so
+   * the panel keeps working on an API build that does not report it yet; see
+   * docs/backend-octo-prompt.md for the contract.
    */
-  whop?: {
+  octo?: {
+    /** OCTO_SHOP_ID and OCTO_SECRET set — without them no checkout can be created. */
     configured?: boolean
-    /** WHOP_WEBHOOK_SECRET set — without it no Whop payment is ever credited. */
-    webhookConfigured?: boolean
-    environment?: string
-    webhookUrl?: string
+    /** True while payments are created with `test: true` — nobody is charged. */
+    testMode?: boolean
+    /** Where Octo must POST payment notifications; also set in the Octo cabinet. */
+    notifyUrl?: string
     [key: string]: unknown
   }
   [key: string]: unknown
@@ -259,7 +275,8 @@ export interface UpdatePlanInput {
 /**
  * A one-time pack. Which provider sells it follows from its wallet:
  *  - DUB packs (pack_100 …) are Lemon Squeezy: `checkoutUrl` + `lsVariantId`.
- *  - REALTIME packs (realtime_10 …) are Whop's embedded checkout: `whopPlanId`.
+ *  - REALTIME packs (realtime_10 …) are Octo: the API creates a payment from
+ *    `priceCents` + `currency` at checkout, so there is no external id to attach.
  */
 export interface CreditPack {
   id: string
@@ -273,8 +290,6 @@ export interface CreditPack {
   sortOrder: number
   checkoutUrl: string | null
   lsVariantId: string | null
-  /** `plan_…` — Whop payments are matched on it. */
-  whopPlanId?: string | null
   /** Absent on builds before the split; treat as DUB. Read through walletOf. */
   wallet?: Wallet | Lowercase<Wallet>
   active: boolean
@@ -299,9 +314,6 @@ export const LS_CHECKOUT_URL_PATTERN =
 /** An LS variant id is digits only. */
 export const LS_VARIANT_ID_PATTERN = /^\d{1,15}$/
 
-/** A Whop plan id, as shown in the Whop dashboard: `plan_AbC123`. */
-export const WHOP_PLAN_ID_PATTERN = /^plan_[A-Za-z0-9]{1,60}$/
-
 export const SLUG_PATTERN = /^[a-z0-9_-]{3,60}$/
 
 export interface CreateCreditPackInput {
@@ -319,13 +331,8 @@ export interface CreateCreditPackInput {
   active?: boolean
 }
 
-/**
- * Same as create minus `slug`, which cannot be changed after creation — plus
- * `whopPlanId`, which the API accepts on update only. "" clears it (off sale).
- */
-export type UpdateCreditPackInput = Omit<CreateCreditPackInput, 'slug'> & {
-  whopPlanId?: string
-}
+/** Same as create minus `slug`, which cannot be changed after creation. */
+export type UpdateCreditPackInput = Omit<CreateCreditPackInput, 'slug'>
 
 /* -------------------------------------------------------------------------- */
 /* Activity log — GET /v1/admin/logs                                           */
@@ -785,7 +792,8 @@ export interface OrgOrderSummary {
 export interface AdminOrgOrder extends OrgOrderSummary {
   org: { id: string; name: string }
   bankReference: string | null
-  whopPaymentId: string | null
+  /** Octo's `octo_payment_UUID` for a card payment — what Octo support asks for. */
+  octoPaymentUuid?: string | null
 }
 
 export interface AdminOrderPage {

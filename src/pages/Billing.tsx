@@ -6,7 +6,8 @@ import {
   LS_CHECKOUT_URL_PATTERN,
   LS_VARIANT_ID_PATTERN,
   SLUG_PATTERN,
-  WHOP_PLAN_ID_PATTERN,
+  OCTO_CURRENCIES,
+  packIsWired,
   walletOf,
   type BillingPlan,
   type CreateCreditPackInput,
@@ -57,21 +58,6 @@ function wiringHint(checkoutUrl: string, variantId: string): string | undefined 
   return undefined
 }
 
-function whopPlanIdError(value: string): string | undefined {
-  const v = value.trim()
-  if (!v || WHOP_PLAN_ID_PATTERN.test(v)) return undefined
-  return 'A Whop plan id looks like plan_AbC123'
-}
-
-/**
- * Whether a pack can actually be bought. A real-time pack needs only its Whop
- * plan; a token pack needs both Lemon Squeezy halves, which the API reports as
- * `configured`. Deriving the Whop case here keeps it right even on an API build
- * whose `configured` still only looks at the Lemon Squeezy fields.
- */
-function packIsWired(pack: CreditPack): boolean {
-  return walletOf(pack.wallet) === 'REALTIME' ? !!pack.whopPlanId : pack.configured
-}
 
 /** Shows the variant id, with the checkout link one click away. */
 function LemonSqueezyCell({ item }: { item: { checkoutUrl: string | null; lsVariantId: string | null } }) {
@@ -117,7 +103,7 @@ export function Billing() {
     return (
       <>
         <p className="page-intro">
-          AI-dubbing plans and token packs (Lemon Squeezy), and real-time minute packs (Whop).
+          AI-dubbing plans and token packs (Lemon Squeezy), and real-time minute packs (Octo).
         </p>
         <MissingRouteNote
           what="admin billing"
@@ -138,7 +124,7 @@ export function Billing() {
       <p className="page-intro">
         Two products, two wallets that never pay for each other. <strong>AI dubbing</strong> is
         paid in tokens through Lemon Squeezy plans and token packs. <strong>Real-time
-        dubbing</strong> is paid in minutes through Whop. Every number here comes from the API.
+        dubbing</strong> is paid in minutes through Octo. Every number here comes from the API.
       </p>
 
       <BillingStatus
@@ -510,13 +496,13 @@ const PACK_KIND: Record<
   },
   REALTIME: {
     title: 'Real-time dubbing · minute packs',
-    provider: 'Whop',
+    provider: 'Octo',
     singular: 'minute pack',
     unitHeader: 'Minutes',
     slugPlaceholder: 'realtime_10',
     emptyTitle: 'No minute packs — nobody can buy real-time minutes',
     emptyMessage:
-      'The Realtime page and the Chrome extension sell realtime_10, realtime_30 and realtime_60. Create them here and attach each one’s Whop plan.',
+      'The Realtime page and the Chrome extension sell realtime_10, realtime_30 and realtime_60. Create them here with a price in UZS or USD.',
   },
 }
 
@@ -568,11 +554,11 @@ function CreditPacksSection({
       </div>
 
       {realtime && (
-        <InfoNote title="Minute packs sell through Whop’s embedded checkout">
-          In Whop, make a one-time plan per pack and paste its <code>plan_…</code> id here — paid
-          Whop payments are matched on it. Whop must send <code>payment.succeeded</code>,{' '}
-          <code>refund.created</code> and <code>refund.updated</code> to{' '}
-          <code>/v1/whop/webhook</code>; that webhook is the only thing that credits minutes.
+        <InfoNote title="Minute packs sell through Octo’s hosted payment page">
+          Nothing to attach: at checkout the API calls Octo’s <code>prepare_payment</code> with
+          this pack’s price and currency and sends the buyer to the returned page (Uzcard, Humo,
+          Visa, Mastercard). Minutes are credited only after Octo reports the payment{' '}
+          <code>succeeded</code> at <code>/v1/octo/notify</code> and the API re-checks its status.
           Minutes are stored as seconds and never pay for an AI dub.
         </InfoNote>
       )}
@@ -614,15 +600,12 @@ function CreditPacksSection({
                       {realtime ? formatRealtime(pack.credits) : formatNumber(pack.credits)}
                     </td>
                     <td className="nowrap">
-                      {formatCents(pack.priceCents)}
-                      {pack.currency && pack.currency.toUpperCase() !== 'USD' && (
-                        <span className="text-faint"> {pack.currency}</span>
-                      )}
+                      {formatCents(pack.priceCents, pack.currency || 'USD')}
                     </td>
                     <td className="text-muted">{pack.sortOrder}</td>
                     <td style={{ maxWidth: 220 }}>
                       {realtime ? (
-                        <CopyValue value={pack.whopPlanId} empty="Not attached" />
+                        <span className="text-muted">Checkout per payment</span>
                       ) : (
                         <LemonSqueezyCell item={pack} />
                       )}
@@ -702,8 +685,8 @@ function CreditPacksSection({
               {realtime ? formatRealtime(deleting.credits) : formatTokens(deleting.credits)} for{' '}
               {formatCents(deleting.priceCents)}) will be permanently deleted.
               <p style={{ marginTop: 10 }}>
-                Deleting a pack takes its {realtime ? 'Whop plan id' : 'Lemon Squeezy variant id'}{' '}
-                with it. A payment still in flight for it will then have nothing to match and will
+                Deleting a pack takes its {realtime ? 'slug' : 'Lemon Squeezy variant id'} with it.
+                A payment still in flight for it will then have nothing to match and will
                 not be credited — the customer is charged for nothing. Setting the pack inactive
                 instead retires it safely.
               </p>
@@ -733,7 +716,6 @@ function CreditPackModal({
 
   const initialLink = pack?.checkoutUrl ?? ''
   const initialVariant = pack?.lsVariantId ?? ''
-  const initialWhop = pack?.whopPlanId ?? ''
 
   const [slug, setSlug] = useState(pack?.slug ?? '')
   // A real-time pack is edited in minutes; the API stores seconds.
@@ -741,16 +723,15 @@ function CreditPackModal({
     pack ? String(realtime ? pack.credits / 60 : pack.credits) : '',
   )
   const [priceCents, setPriceCents] = useState(String(pack?.priceCents ?? ''))
-  const [currency, setCurrency] = useState((pack?.currency ?? 'usd').toUpperCase())
+  const [currency, setCurrency] = useState((pack?.currency ?? (realtime ? 'uzs' : 'usd')).toUpperCase())
   const [popular, setPopular] = useState(pack?.popular ?? false)
   const [sortOrder, setSortOrder] = useState(String(pack?.sortOrder ?? 0))
   const [checkoutUrl, setCheckoutUrl] = useState(initialLink)
   const [variantId, setVariantId] = useState(initialVariant)
-  const [whopPlanId, setWhopPlanId] = useState(initialWhop)
   const [active, setActive] = useState(pack?.active ?? true)
 
   const save = useMutation(
-    (input: (CreateCreditPackInput & { whopPlanId?: string }) | UpdateCreditPackInput) =>
+    (input: CreateCreditPackInput | UpdateCreditPackInput) =>
       isEdit
         ? endpoints.updateCreditPack(pack.id, input as UpdateCreditPackInput)
         : endpoints.createCreditPack(input as CreateCreditPackInput),
@@ -759,13 +740,16 @@ function CreditPackModal({
   const slugInvalid = !isEdit && slug.length > 0 && !SLUG_PATTERN.test(slug)
   const linkError = realtime ? undefined : checkoutUrlError(checkoutUrl)
   const variantError = realtime ? undefined : variantIdError(variantId)
-  const whopError = realtime ? whopPlanIdError(whopPlanId) : undefined
+  const currencyError =
+    realtime && !OCTO_CURRENCIES.includes(currency.trim().toUpperCase())
+      ? 'Octo charges in UZS or USD only.'
+      : undefined
   // Real-time packs must be a whole number of minutes — the API rejects a
   // seconds count that isn't a multiple of 60.
   const amountNumber = Number(amount)
   const amountInvalid =
     amount !== '' && (!Number.isInteger(amountNumber) || amountNumber < 1)
-  const blocked = slugInvalid || amountInvalid || !!linkError || !!variantError || !!whopError
+  const blocked = slugInvalid || amountInvalid || !!linkError || !!variantError || !!currencyError
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -786,23 +770,19 @@ function CreditPackModal({
         // Only send provider fields when they actually changed, so saving an
         // unrelated field can't detach the product.
         const patch: UpdateCreditPackInput = { ...base }
-        if (realtime) {
-          if (whopPlanId.trim() !== initialWhop) patch.whopPlanId = whopPlanId.trim()
-        } else {
+        if (!realtime) {
           if (checkoutUrl.trim() !== initialLink) patch.checkoutUrl = checkoutUrl.trim()
           if (variantId.trim() !== initialVariant) patch.lsVariantId = variantId.trim()
         }
         warning = (await save.mutate(patch))?.warning
         toast(`Updated pack ${pack.slug}`)
       } else {
-        const input: CreateCreditPackInput & { whopPlanId?: string } = {
+        const input: CreateCreditPackInput = {
           ...base,
           slug: slug.trim(),
           wallet,
         }
-        if (realtime) {
-          if (whopPlanId.trim()) input.whopPlanId = whopPlanId.trim()
-        } else {
+        if (!realtime) {
           if (checkoutUrl.trim()) input.checkoutUrl = checkoutUrl.trim()
           if (variantId.trim()) input.lsVariantId = variantId.trim()
         }
@@ -823,7 +803,7 @@ function CreditPackModal({
         isEdit
           ? 'The slug is permanent and cannot be changed.'
           : realtime
-            ? 'A one-time purchase of real-time dubbing minutes, sold through Whop.'
+            ? 'A one-time purchase of real-time dubbing minutes, sold through Octo.'
             : 'A one-time purchase of AI-dubbing tokens, sold through Lemon Squeezy.'
       }
       onClose={onClose}
@@ -888,7 +868,10 @@ function CreditPackModal({
               placeholder={realtime ? '10' : '500'}
             />
           </Field>
-          <Field label="Price (cents)" hint={formatCents(Number(priceCents))}>
+          <Field
+            label={realtime ? 'Price (minor units: tiyin / cents)' : 'Price (cents)'}
+            hint={formatCents(Number(priceCents), OCTO_CURRENCIES.includes(currency.trim().toUpperCase()) ? currency.trim() : 'USD')}
+          >
             <input
               className="input"
               type="number"
@@ -898,7 +881,7 @@ function CreditPackModal({
               onChange={(e) => setPriceCents(e.target.value)}
             />
           </Field>
-          <Field label="Currency">
+          <Field label="Currency" error={currencyError}>
             <input
               className="input"
               value={currency}
@@ -916,24 +899,7 @@ function CreditPackModal({
           </Field>
         </div>
 
-        {realtime ? (
-          <Field
-            label="Whop plan id"
-            hint={
-              isEdit
-                ? 'Whop dashboard → the product → its plan. Leave empty to take the pack off sale.'
-                : 'Whop dashboard → the product → its plan. Leave empty to create the pack unattached.'
-            }
-            error={whopError}
-          >
-            <input
-              className="input mono"
-              value={whopPlanId}
-              onChange={(e) => setWhopPlanId(e.target.value)}
-              placeholder="plan_AbC123"
-            />
-          </Field>
-        ) : (
+        {realtime ? null : (
           <>
             <Field
               label="Lemon Squeezy checkout link"

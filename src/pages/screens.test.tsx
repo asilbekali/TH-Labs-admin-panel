@@ -67,19 +67,18 @@ const PACKS = [
     configured: true,
   },
   {
-    // A real-time pack: credits are SECONDS and Whop sells it. `configured`
+    // A real-time pack: credits are SECONDS and Octo sells it. `configured`
     // is false on purpose — an API build that only checks the Lemon Squeezy
-    // fields says so, and the panel must still call a Whop-attached pack sellable.
+    // fields says so, and the panel must still call a priced pack sellable.
     id: 'pack_rt10',
     slug: 'realtime_10',
     credits: 600,
     priceCents: 299,
-    currency: 'usd',
+    currency: 'uzs',
     popular: false,
     sortOrder: 1,
     checkoutUrl: null,
     lsVariantId: null,
-    whopPlanId: 'plan_RtTen123',
     wallet: 'REALTIME',
     active: true,
     configured: false,
@@ -311,14 +310,13 @@ describe('billing screen', () => {
     expect(screen.getAllByText(/pack_240/).length).toBeGreaterThan(0)
   })
 
-  it('splits packs by wallet and shows Whop minute packs as on sale', async () => {
+  it('splits packs by wallet and shows Octo minute packs as on sale', async () => {
     await open('/billing')
 
     await waitFor(() =>
       expect(screen.getByText('Real-time dubbing · minute packs')).toBeTruthy(),
     )
     expect(screen.getByText('AI dubbing · token packs')).toBeTruthy()
-    expect(screen.getByText('plan_RtTen123')).toBeTruthy()
 
     // Each slug lands in its own wallet's table.
     const rtRow = screen.getByText('realtime_10').closest('tr')!
@@ -326,8 +324,8 @@ describe('billing screen', () => {
     const dubRow = screen.getByText('pack_240', { selector: '.mono' }).closest('tr')!
     expect(dubRow.closest('.section')!.textContent).toContain('token packs')
 
-    // The health card reports Whop from the pack list.
-    expect(screen.getByText('Real-time minutes are on sale through Whop')).toBeTruthy()
+    // The health card reports Octo from the pack list.
+    expect(screen.getByText('Real-time minutes are on sale through Octo')).toBeTruthy()
   })
 
   it('renders an unconfigured plan as unbuyable and opens its editor', async () => {

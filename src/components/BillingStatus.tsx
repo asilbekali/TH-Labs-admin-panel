@@ -1,5 +1,5 @@
 import { formatNumber } from '../lib/format'
-import type { BillingOverview, CreditPack } from '../lib/types'
+import { packIsWired, type BillingOverview, type CreditPack } from '../lib/types'
 import { Badge, CopyValue, ErrorState, StatusRow } from './ui'
 import { IconRefresh } from './icons'
 
@@ -32,11 +32,12 @@ export function BillingStatus({
   const planIssues = data.plans?.unconfigured ?? []
   const packIssues = data.creditPacks?.unconfigured ?? []
 
-  // Whop health. The overview may report it directly; the pack list always
+  // Octo health. The overview may report it directly; the pack list always
   // tells us whether any minute pack can actually be bought.
-  const whopWebhook = data.whop?.webhookConfigured
-  const sellableMinutePacks = (realtimePacks ?? []).filter((p) => p.active && p.whopPlanId)
-  const unattachedMinutePacks = (realtimePacks ?? []).filter((p) => p.active && !p.whopPlanId)
+  const octoConfigured = data.octo?.configured
+  const octoTest = data.octo?.testMode === true
+  const sellableMinutePacks = (realtimePacks ?? []).filter((p) => p.active && packIsWired(p))
+  const unattachedMinutePacks = (realtimePacks ?? []).filter((p) => p.active && !packIsWired(p))
   const realtimeOnSale = realtimePacks == null || sellableMinutePacks.length > 0
 
   const ready =
@@ -44,7 +45,8 @@ export function BillingStatus({
     !planIssues.length &&
     !packIssues.length &&
     realtimeOnSale &&
-    whopWebhook !== false &&
+    octoConfigured !== false &&
+    !octoTest &&
     !unattachedMinutePacks.length
 
   return (
@@ -60,7 +62,7 @@ export function BillingStatus({
             <strong>AI-dubbing purchases cannot grant tokens.</strong>
             Until <code>LEMONSQUEEZY_API_KEY</code> is set on the API there is no way to verify
             that a plan or token-pack order was paid, so the site keeps those Buy buttons disabled.
-            Real-time minutes go through Whop and are not affected.
+            Real-time minutes go through Octo and are not affected.
           </div>
         </div>
       )}
@@ -70,7 +72,7 @@ export function BillingStatus({
           <h2>Billing health</h2>
           <div className="spacer" />
           <Badge>AI dubbing · {data.provider === 'lemonsqueezy' ? 'Lemon Squeezy' : data.provider}</Badge>
-          <Badge tone="violet">Real-time · Whop</Badge>
+          <Badge tone="violet">Real-time · Octo{octoTest ? ' (test)' : ''}</Badge>
           <button className="btn btn-sm" onClick={onRetry}>
             <IconRefresh />
             Refresh
@@ -96,16 +98,29 @@ export function BillingStatus({
               'Purchases are found by polling the Lemon Squeezy API for the account’s orders.'}
           </StatusRow>
 
-          {whopWebhook === false && (
-            <StatusRow severity="critical" title="Whop webhook NOT configured">
-              Real-time minutes are only ever credited by the Whop webhook. Point Whop at{' '}
-              <code>/v1/whop/webhook</code> and set its secret on the API.
+          {octoConfigured === false && (
+            <StatusRow severity="critical" title="Octo NOT configured">
+              Set <code>OCTO_SHOP_ID</code> and <code>OCTO_SECRET</code> on the API (Octo personal
+              cabinet → shop). Until then no real-time checkout can be created.
+            </StatusRow>
+          )}
+
+          {octoTest && (
+            <StatusRow severity="warn" title="Octo is in test mode">
+              Payments are created with <code>test: true</code> — buyers get minutes without being
+              charged. Turn it off before going live.
+            </StatusRow>
+          )}
+
+          {data.octo?.notifyUrl && (
+            <StatusRow severity="ok" title="Octo notification URL">
+              Set this as the notify URL in the Octo cabinet: <CopyValue value={data.octo.notifyUrl} />
             </StatusRow>
           )}
 
           {realtimePacks != null && !sellableMinutePacks.length && (
             <StatusRow severity="critical" title="No real-time minutes are on sale">
-              No active minute pack has a Whop plan attached, so the Realtime page and the
+              No active minute pack has a price Octo can charge, so the Realtime page and the
               extension have nothing to sell. Add realtime_10 / _30 / _60 below.
             </StatusRow>
           )}
@@ -115,13 +130,13 @@ export function BillingStatus({
               severity="warn"
               title={`${unattachedMinutePacks.length} minute pack(s) cannot be bought`}
             >
-              Missing a Whop plan id: {unattachedMinutePacks.map((p) => p.slug).join(', ')}.
+              Needs a price in UZS or USD: {unattachedMinutePacks.map((p) => p.slug).join(', ')}.
             </StatusRow>
           )}
 
-          {realtimePacks != null && sellableMinutePacks.length > 0 && whopWebhook !== false && (
-            <StatusRow severity="ok" title="Real-time minutes are on sale through Whop">
-              {sellableMinutePacks.length} minute pack(s) attached:{' '}
+          {realtimePacks != null && sellableMinutePacks.length > 0 && octoConfigured !== false && (
+            <StatusRow severity="ok" title="Real-time minutes are on sale through Octo">
+              {sellableMinutePacks.length} minute pack(s) on sale:{' '}
               {sellableMinutePacks.map((p) => p.slug).join(', ')}.
             </StatusRow>
           )}

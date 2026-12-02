@@ -97,7 +97,8 @@ export const OCTO_CURRENCIES = ['UZS', 'USD']
  */
 export function packIsWired(pack: CreditPack): boolean {
   if (walletOf(pack.wallet) !== 'REALTIME') return pack.configured
-  // TODO(human)
+  // A zero price would ask Octo for total_sum 0, which it cannot charge.
+  return pack.priceCents > 0 && OCTO_CURRENCIES.includes(String(pack.currency ?? '').toUpperCase())
 }
 
 /** AI-dubbing tokens, whichever field name this API build uses. */

@@ -12,6 +12,7 @@ import {
   secondsToTokens,
   signedTokens,
   tokensFrom,
+  generatePassword,
 } from '../lib/b2b'
 import type { OrgDetail, OrgMemberRow, UpdateOrgInput } from '../lib/types'
 import { usePermissions } from '../auth/permissions'
@@ -19,7 +20,7 @@ import { ConfirmDialog, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { AdjustDialog } from '../components/B2bDialogs'
 import { Badge, EmptyState, ErrorState, Field, InfoNote, TableSkeleton } from '../components/ui'
-import { IconBack, IconCoin, IconEdit, IconKey, IconMail, IconRefresh, IconTrash } from '../components/icons'
+import { IconBack, IconCoin, IconEdit, IconEye, IconEyeOff, IconKey, IconMail, IconRefresh, IconTrash } from '../components/icons'
 import { OrdersTab } from './Companies'
 
 export function CompanyDetail() {
@@ -436,6 +437,13 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     note: org.internalNote ?? '',
   })
   const save = useMutation((input: UpdateOrgInput) => endpoints.updateOrg(org.id, input))
+  const { isSuperAdmin } = usePermissions()
+  // The company signs in to its business panel with the owner's account.
+  const owner = org.members.find((m) => m.role === 'OWNER')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const setPw = useMutation((pw: string) => endpoints.updateUser(owner!.userId, { password: pw }))
+  const pending = save.pending || setPw.pending
 
   /** "" means back to the global default (null), so it is a real change too. */
   const nullableInt = (v: string): number | null => (v.trim() ? Math.floor(Number(v)) : null)
@@ -454,13 +462,18 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     if (f.allowBankTransfer !== org.allowBankTransfer) patch.allowBankTransfer = f.allowBankTransfer
     if (f.note.trim() !== (org.internalNote ?? '')) patch.internalNote = f.note.trim()
 
-    if (!Object.keys(patch).length) {
+    if (password && password.length < 8) {
+      toastError(new Error('The password needs at least 8 characters.'))
+      return
+    }
+    if (!Object.keys(patch).length && !password) {
       onClose()
       return
     }
     try {
-      await save.mutate(patch)
-      toast('Agreement saved')
+      if (Object.keys(patch).length) await save.mutate(patch)
+      if (password && owner) await setPw.mutate(password)
+      toast(password ? 'Saved. The owner password was changed' : 'Agreement saved')
       onDone()
     } catch (err) {
       toastError(err, 'Could not save the agreement')
@@ -474,14 +487,14 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
       wide
       title={`Edit ${org.name}`}
       subtitle="Only changed fields are sent. ADMIN cannot go below the price floor or above the per-order cap."
-      onClose={save.pending ? () => {} : onClose}
+      onClose={pending ? () => {} : onClose}
       footer={
         <>
-          <button className="btn" onClick={onClose} disabled={save.pending}>
+          <button className="btn" onClick={onClose} disabled={pending}>
             Cancel
           </button>
-          <button className="btn btn-primary" type="submit" form="edit-org-form" disabled={save.pending}>
-            {save.pending && <span className="spinner" />}
+          <button className="btn btn-primary" type="submit" form="edit-org-form" disabled={pending}>
+            {pending && <span className="spinner" />}
             Save agreement
           </button>
         </>
@@ -526,6 +539,38 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
         <Field label="Internal note" hint="Staff only.">
           <input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
         </Field>
+        {isSuperAdmin && owner && (
+          <Field
+            label="New company password"
+            hint={`Sets the password ${owner.email} signs in with. Empty = unchanged. Super admin only.`}
+            error={password && password.length < 8 ? 'At least 8 characters' : undefined}
+          >
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                className="input mono"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="unchanged"
+              />
+              <button type="button" className="btn btn-icon" title={showPassword ? 'Hide' : 'Show'} onClick={() => setShowPassword((v) => !v)}>
+                {showPassword ? <IconEyeOff /> : <IconEye />}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setPassword(generatePassword())
+                  setShowPassword(true)
+                }}
+              >
+                <IconKey />
+                Generate
+              </button>
+            </div>
+          </Field>
+        )}
       </form>
     </Modal>
   )

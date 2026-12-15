@@ -58,6 +58,8 @@ export interface Live {
   events: Array<LiveEvent & { key: number }>
   error: Error | null
   demo: boolean
+  /** When the last snapshot was built, for the "updated Xs ago" line. */
+  updatedAt: number | null
 }
 
 /**
@@ -67,7 +69,7 @@ export interface Live {
  * Snapshot, and consecutive Snapshots are diffed into LiveEvents.
  */
 export function useLiveSnapshot(demo: boolean): Live {
-  const [state, setState] = useState<Live>({ snapshot: null, events: [], error: null, demo })
+  const [state, setState] = useState<Live>({ snapshot: null, events: [], error: null, demo, updatedAt: null })
 
   useEffect(() => {
     let alive = true
@@ -87,7 +89,8 @@ export function useLiveSnapshot(demo: boolean): Live {
         if (alive && error) setState((s) => ({ ...s, error }))
         return
       }
-      const next = toSnapshot(city, { totalUsers, hourly, logs, now: Date.now() })
+      const at = Date.now()
+      const next = toSnapshot(city, { totalUsers, hourly, logs, now: at })
       const happened = diff(prev, next)
       prev = next
       setState((s) => ({
@@ -95,6 +98,7 @@ export function useLiveSnapshot(demo: boolean): Live {
         events: [...s.events, ...happened.map((e) => ({ ...e, key: ++key }))].slice(-EVENTS_MAX),
         error,
         demo,
+        updatedAt: at,
       }))
     }
 

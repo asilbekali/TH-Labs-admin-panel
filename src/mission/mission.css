@@ -317,7 +317,8 @@
 .mc-city-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  overflow: hidden;
 }
 .mc-city {
   position: relative;
@@ -469,9 +470,9 @@
 }
 .mc-gate-label {
   position: absolute;
-  left: 0;
-  top: 34px;
-  transform: translateX(-50%);
+  left: 40px;
+  top: -2px;
+  transform: translateY(-50%);
 }
 
 .mc-drone {
@@ -962,6 +963,604 @@
   visibility: hidden;
 }
 
+/* ------------------------------ redesign v2 ------------------------------ */
+
+.mc-eyebrow-soft {
+  margin-left: 6px;
+  color: var(--text-faint);
+}
+
+/* Live pill: how fresh the numbers are, and a bar to the next refresh. */
+.mc-live {
+  position: relative;
+  overflow: hidden;
+}
+.mc-live-age {
+  font-family: var(--mc-ui);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mc-muted);
+  min-width: 118px;
+}
+.mc-live-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--mc-copper);
+  opacity: 0.7;
+  transform-origin: left;
+  animation: mc-fill linear forwards;
+}
+.mc-clock-sec {
+  margin-left: 6px;
+  font-size: 26px;
+  color: var(--mc-muted);
+  vertical-align: 18px;
+}
+
+/* Next celebration, top right. */
+.mc-cheer {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  text-align: right;
+}
+.mc-cheer-value {
+  margin: 4px 0 2px;
+  font-size: 34px;
+  line-height: 1;
+}
+.mc-cheer-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+}
+.mc-cheer-ring {
+  position: absolute;
+  inset: 0;
+}
+.mc-cheer-track {
+  fill: none;
+  stroke: var(--mc-raised);
+  stroke-width: 7;
+}
+.mc-cheer-fill {
+  fill: none;
+  stroke: var(--mc-copper);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1.4s var(--mc-spring);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mc-copper) 60%, transparent));
+}
+.mc-cheer-icon {
+  color: var(--mc-copper);
+  animation: mc-wiggle 4s ease-in-out infinite;
+}
+
+/* Odometer wheels. */
+.mc-odo {
+  display: inline-flex;
+  align-items: baseline;
+}
+.mc-odo-col {
+  display: inline-block;
+  height: 1em;
+  line-height: 1;
+  overflow: hidden;
+  /* Fades the digits rolling in and out at the top and bottom of the wheel. */
+  -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent);
+}
+.mc-odo-strip {
+  display: flex;
+  flex-direction: column;
+  transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mc-odo-strip span {
+  height: 1em;
+  line-height: 1;
+}
+.mc-odo-sep {
+  line-height: 1;
+}
+.mc-hero {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  transition: text-shadow 0.6s;
+}
+.mc-hero.rising {
+  text-shadow: 0 0 40px color-mix(in srgb, var(--mc-copper) 55%, transparent);
+}
+.mc-hero-cents {
+  display: inline-flex;
+  align-items: baseline;
+}
+.mc-today-pill {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  font-weight: 600;
+}
+
+/* "+N" floats. */
+.mc-deltas {
+  position: absolute;
+  right: 0;
+  top: 0;
+  pointer-events: none;
+}
+.mc-delta {
+  position: absolute;
+  right: 0;
+  top: -6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--mc-positive);
+  font-family: var(--mc-num);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-shadow: none;
+  animation: mc-float 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.mc-hero .mc-delta {
+  font-size: 30px;
+  top: -10px;
+}
+.mc-kpi-value {
+  position: relative;
+}
+.mc-feature {
+  position: relative;
+}
+.mc-feature .mc-deltas {
+  right: -6px;
+  top: -4px;
+}
+.mc-feature .mc-delta {
+  font-size: 13px;
+  padding: 0 7px;
+}
+
+/* Goals. */
+.mc-goal-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mc-goal-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.mc-goal-pct {
+  min-width: 46px;
+  text-align: right;
+  font-family: var(--mc-mono);
+  font-size: 14px;
+  color: var(--mc-cream);
+}
+.mc-goal.done .mc-goal-label,
+.mc-goal.done .mc-goal-pct {
+  color: var(--mc-positive);
+}
+.mc-goal.done .mc-bar-fill {
+  background: var(--mc-positive);
+}
+.mc-bar {
+  overflow: visible;
+}
+.mc-bar-fill {
+  overflow: hidden;
+}
+.mc-bar-bead {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--mc-ink);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--mc-cream) 35%, transparent);
+  animation: mc-bead 2.4s ease-in-out infinite;
+}
+.mc-goal.done .mc-bar-bead {
+  background: var(--mc-positive);
+}
+
+/* Chart. */
+.mc-chart-svg {
+  height: 118px;
+  cursor: crosshair;
+}
+.mc-chart-grid {
+  stroke: var(--mc-line);
+  stroke-dasharray: 2 6;
+}
+.mc-chart-peak {
+  fill: var(--mc-bg);
+  stroke: var(--mc-copper);
+  stroke-width: 2;
+}
+.mc-chart-label {
+  fill: var(--mc-muted);
+  font-family: var(--mc-mono);
+  font-size: 12px;
+}
+.mc-chart-label.strong {
+  fill: var(--mc-ink);
+  font-weight: 600;
+}
+.mc-chart-scrub {
+  stroke: var(--mc-line-strong);
+  stroke-dasharray: 3 3;
+}
+.mc-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-family: var(--mc-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* The rotating insight above the map. */
+.mc-insight {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--mc-line);
+  border-radius: 999px;
+  background: var(--mc-raised);
+  overflow: hidden;
+}
+.mc-insight-icon {
+  flex: none;
+  color: var(--warning);
+  animation: mc-glint 3.5s ease-in-out infinite;
+}
+.mc-insight-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mc-insight-dots {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+.mc-insight-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--mc-line-strong);
+  transition:
+    width 0.4s var(--mc-spring),
+    background 0.4s;
+}
+.mc-insight-dots span.on {
+  width: 18px;
+  background: var(--mc-copper);
+}
+
+.mc-city-card > .mc-section-head {
+  align-items: center;
+}
+.mc-city-card {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+.mc-nowrap {
+  white-space: nowrap;
+}
+.mc-feed {
+  gap: 10px;
+}
+
+/* The map legend. */
+.mc-legend {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--mc-muted);
+}
+.mc-legend > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mc-legend-title {
+  font-family: var(--mc-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.mc-legend-bldg,
+.mc-legend-tall,
+.mc-legend-drone {
+  display: inline-block;
+  flex: none;
+}
+.mc-legend-bldg {
+  width: 10px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.mc-legend-tall {
+  width: 10px;
+  height: 12px;
+  background: linear-gradient(to top, var(--border-strong) 40%, var(--mc-cream) 40%);
+  border-radius: 2px;
+}
+.mc-legend-drone {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--mc-cream);
+  background: var(--mc-raised);
+}
+
+/* City hover. */
+.mc-building-chip {
+  cursor: default;
+  transition:
+    top 0.9s var(--mc-spring),
+    transform 0.25s var(--mc-spring),
+    border-color 0.25s;
+}
+.mc-building-chip:hover {
+  transform: translateX(-50%) scale(1.12);
+  border-color: var(--mc-cream);
+  z-index: 4;
+}
+
+/* Feature icons. */
+.mc-feature-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mc-feature-name svg {
+  color: var(--mc-muted);
+}
+.mc-feature.top .mc-feature-name svg {
+  color: var(--mc-cream);
+}
+
+/* KPI: a live dot on "online right now". */
+.mc-kpi .mc-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mc-kpi-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mc-positive);
+  box-shadow: 0 0 0 0 var(--mc-positive);
+  animation: mc-halo 1.8s ease-out infinite;
+}
+.mc-kpi {
+  transition:
+    border-color 0.3s,
+    transform 0.3s var(--mc-spring);
+}
+.mc-kpi:hover {
+  border-color: var(--mc-line-strong);
+  transform: translateY(-3px);
+}
+
+/* Feed: the newest row gets a light sweep as it lands. */
+.mc-feed-row {
+  position: relative;
+  overflow: hidden;
+}
+.mc-feed-row.newest::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--mc-cream) 18%, transparent) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: mc-sweep 1.4s ease-out 0.2s forwards;
+  pointer-events: none;
+}
+.mc-feed-row.newest .mc-avatar {
+  border-color: var(--mc-copper);
+  animation: mc-halo-c 1.8s ease-out 2;
+}
+
+/* Confetti. */
+.mc-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.mc-piece {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 14px;
+  margin: -7px 0 0 -4px;
+  border-radius: 2px;
+  background: var(--c);
+  opacity: 0;
+}
+.mc-piece.round {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.mc-confetti.burst .mc-piece {
+  animation: mc-confetti 1.5s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+.mc-confetti.rain {
+  overflow: hidden;
+}
+.mc-confetti.rain .mc-piece {
+  left: var(--left);
+  top: -20px;
+  margin: 0;
+  animation-name: mc-rain;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+/* Keyboard hints on the control buttons. */
+.mc-kbd {
+  margin-left: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--mc-line-strong);
+  border-radius: 5px;
+  font: 500 11px var(--mc-mono);
+  color: var(--mc-muted);
+}
+.mc-btn {
+  transition:
+    border-color 0.2s,
+    transform 0.2s var(--mc-spring);
+}
+.mc-btn:hover {
+  border-color: var(--mc-line-strong);
+  transform: translateY(-2px);
+}
+.mc-btn:active {
+  transform: scale(0.96);
+}
+.mc-btn.nudge {
+  animation: mc-halo-c 2s ease-out infinite;
+}
+
+@keyframes mc-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes mc-float {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.05);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px) scale(1);
+  }
+}
+@keyframes mc-wiggle {
+  0%,
+  80%,
+  100% {
+    transform: rotate(0);
+  }
+  85% {
+    transform: rotate(-14deg) scale(1.1);
+  }
+  92% {
+    transform: rotate(10deg) scale(1.1);
+  }
+}
+@keyframes mc-bead {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--mc-cream) 12%, transparent);
+  }
+}
+@keyframes mc-glint {
+  0%,
+  70%,
+  100% {
+    filter: none;
+    transform: none;
+  }
+  80% {
+    filter: drop-shadow(0 0 8px var(--warning));
+    transform: scale(1.15);
+  }
+}
+@keyframes mc-halo {
+  70% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@keyframes mc-halo-c {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mc-copper) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+@keyframes mc-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes mc-confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0) scale(0.6);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), calc(var(--y) + 80px)) rotate(var(--r)) scale(1);
+  }
+}
+@keyframes mc-rain {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  100% {
+    opacity: 0.8;
+    transform: translate(var(--drift), 1120px) rotate(var(--r));
+  }
+}
+
 /* ------------------------------- keyframes ------------------------------- */
 
 @keyframes mc-ping {
@@ -1038,12 +1637,679 @@
   .mc-live-dot::after,
   .mc-ping-ring,
   .mc-burst,
-  .mc-kpi:has(.mc-kpi-flash) {
+  .mc-kpi:has(.mc-kpi-flash),
+  .mc-confetti,
+  .mc-bar-bead,
+  .mc-cheer-icon,
+  .mc-insight-icon,
+  .mc-kpi-live,
+  .mc-btn.nudge,
+  .mc-feed-row.newest::after,
+  .mc-feed-row.newest .mc-avatar {
     animation: none;
+  }
+  .mc-confetti {
+    display: none;
+  }
+  .mc-odo-strip,
+  .mc-cheer-fill {
+    transition: none;
   }
   .mc-wall,
   .mc-roof,
   .mc-building-chip {
     transition: none;
   }
+}
+
+/* ==========================================================================
+   Business look (from th-labs-b-admin). The screen above is kept; this block
+   re-dresses it: a calm grey page, white 28px cards with a very soft shadow,
+   one ink hero card (the money), lime / periwinkle accents, pill tags, rows
+   as rounded grey blocks. Follows the panel's light and dark theme.
+   ========================================================================== */
+
+.mc-viewport {
+  --mc-bg: var(--bg);
+  --mc-surface: var(--surface);
+  --mc-raised: var(--surface-hover);
+  --mc-line: var(--border);
+  --mc-line-strong: var(--border-strong);
+  --mc-ink: var(--text);
+  --mc-muted: var(--text-muted);
+  --mc-copper: var(--accent);
+  --mc-cream: var(--peri);
+  --mc-on-cream: var(--ink);
+  --mc-positive: var(--success);
+  --mc-num: var(--font-display);
+  --mc-ui: var(--font);
+  --mc-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
+  background: var(--bg);
+}
+.mc-stage {
+  background: var(--bg);
+}
+.mc-glow {
+  opacity: 0.5;
+  background: radial-gradient(1200px 600px at 85% -10%, color-mix(in srgb, var(--peri) 16%, transparent), transparent 62%);
+}
+.mc-num {
+  letter-spacing: -0.03em;
+}
+.mc-eyebrow {
+  font-family: var(--mc-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+/* Top bar */
+.mc-brand .brand-mark {
+  color: var(--text);
+}
+.mc-wordmark {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.mc-title {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.mc-brand-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--lime-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.mc-live {
+  border: 1px solid var(--card-border);
+  background: var(--surface);
+  box-shadow: var(--shadow-app);
+  font-family: var(--mc-ui);
+  font-weight: 600;
+}
+.mc-live-dot,
+.mc-live-dot::after {
+  background: var(--success);
+}
+.mc-live-bar {
+  background: var(--peri);
+}
+.mc-clock-time {
+  font-weight: 600;
+}
+
+/* Cards */
+.mc-card {
+  border: 1px solid var(--card-border);
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--shadow-app);
+}
+
+/* The ink hero: money. Everything inside reads the ink palette. */
+.mc-revenue {
+  --mc-ink: #ffffff;
+  --mc-muted: rgba(255, 255, 255, 0.6);
+  --mc-raised: var(--ink-2);
+  --mc-line: rgba(255, 255, 255, 0.1);
+  --mc-line-strong: rgba(255, 255, 255, 0.18);
+  --mc-cream: var(--lime);
+  --mc-copper: #ffffff;
+  --mc-bg: var(--ink);
+  --mc-positive: var(--lime);
+  --text-faint: rgba(255, 255, 255, 0.4);
+  background: var(--ink);
+  color: #ffffff;
+}
+.mc-revenue .mc-hero {
+  font-weight: 600;
+}
+.mc-revenue .mc-today-pill {
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.mc-revenue .mc-goal-pct {
+  color: var(--lime);
+}
+.mc-revenue .mc-goal.done .mc-bar-fill,
+.mc-revenue .mc-goal.done .mc-bar-bead {
+  background: var(--lime);
+}
+.mc-revenue .mc-goal.done .mc-goal-label,
+.mc-revenue .mc-goal.done .mc-goal-pct {
+  color: var(--lime);
+}
+.mc-revenue .mc-goal:nth-child(2) {
+  --mc-cream: var(--peri);
+}
+.mc-revenue .mc-goal:nth-child(3) {
+  --mc-cream: var(--mint);
+}
+.mc-revenue .mc-delta {
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.mc-revenue .mc-hero.rising {
+  text-shadow: 0 0 44px rgba(221, 244, 126, 0.45);
+}
+.mc-bar {
+  height: 10px;
+}
+.mc-bar-bead {
+  background: #ffffff;
+}
+
+/* Insight pill */
+.mc-insight {
+  height: 40px;
+  padding: 0 16px 0 6px;
+  border: 0;
+  background: var(--field);
+}
+.mc-insight-icon {
+  box-sizing: content-box;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.mc-insight-text {
+  font-weight: 500;
+}
+
+/* City: periwinkle glass towers, the busiest one with a lime roof. */
+.mc-ground-fill {
+  fill: var(--field);
+  stroke: var(--border);
+}
+.mc-road {
+  stroke: var(--border-strong);
+}
+.mc-wall.left {
+  background: color-mix(in srgb, var(--peri) 55%, var(--surface));
+}
+.mc-wall.right {
+  background: color-mix(in srgb, var(--peri) 30%, var(--surface));
+}
+.mc-roof {
+  background: color-mix(in srgb, var(--peri) 15%, var(--surface));
+}
+.mc-building.busiest .mc-roof {
+  background: var(--lime);
+}
+.mc-windows {
+  background: repeating-linear-gradient(to bottom, #ffffff 0 4px, transparent 4px 11px);
+}
+:root[data-theme='dark'] .mc-wall.left {
+  background: color-mix(in srgb, var(--peri) 40%, var(--surface));
+}
+:root[data-theme='dark'] .mc-wall.right {
+  background: color-mix(in srgb, var(--peri) 22%, var(--surface));
+}
+:root[data-theme='dark'] .mc-windows {
+  background: repeating-linear-gradient(to bottom, var(--lime) 0 4px, transparent 4px 11px);
+}
+.mc-chip {
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-app);
+  font-family: var(--mc-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.mc-chip-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  font-family: var(--mc-ui);
+  font-size: 12px;
+}
+.mc-chip-count.on {
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.mc-chip-flash {
+  background: var(--lime);
+}
+.mc-gate-plaza {
+  background: color-mix(in srgb, var(--peri) 25%, transparent);
+}
+.mc-gate-core {
+  background: var(--accent);
+}
+.mc-gate-ring {
+  border-color: var(--accent);
+}
+.mc-drone-body {
+  border: 2px solid var(--surface);
+  background: var(--peri-soft);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 0 6px 16px -8px rgba(20, 25, 60, 0.4);
+}
+.mc-drone-badge {
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.mc-rotor {
+  background: var(--text-muted);
+}
+.mc-drone-tag {
+  background: var(--surface);
+  box-shadow: var(--shadow-app);
+}
+.mc-drone.active .mc-drone-tag {
+  background: var(--btn);
+  color: var(--on-btn);
+}
+.mc-drone.active .mc-drone-tag strong {
+  color: var(--on-btn);
+}
+.mc-drone.active .mc-drone-body {
+  border-color: var(--lime);
+}
+.mc-legend-bldg {
+  background: color-mix(in srgb, var(--peri) 55%, var(--surface));
+}
+.mc-legend-tall {
+  background: linear-gradient(to top, color-mix(in srgb, var(--peri) 55%, var(--surface)) 40%, var(--lime) 40%);
+}
+.mc-legend-drone {
+  border-color: var(--peri);
+  background: var(--peri-soft);
+}
+.mc-legend-title {
+  font-family: var(--mc-ui);
+  font-weight: 600;
+}
+
+/* Feature bars: periwinkle, the leader in ink. */
+.mc-feature .mc-bar-fill {
+  background: var(--peri-soft);
+}
+.mc-feature.top .mc-bar-fill {
+  background: var(--peri);
+}
+.mc-feature-share {
+  font-family: var(--mc-ui);
+  font-weight: 600;
+}
+.mc-feature-name svg {
+  color: var(--text-muted);
+}
+.mc-feature.top .mc-feature-name svg {
+  color: var(--accent);
+}
+
+/* Feed: rows as grey rounded blocks, the newest one lit. */
+.mc-feed-list {
+  gap: 8px;
+}
+.mc-feed-row {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface-hover);
+}
+.mc-feed-row.newest {
+  border: 0;
+  background: var(--accent-soft);
+}
+.mc-avatar {
+  border: 0;
+  background: #e8eafb;
+  color: #111113;
+}
+.mc-feed-row:nth-child(4n + 2) .mc-avatar { background: #dde1fb; }
+.mc-feed-row:nth-child(4n + 3) .mc-avatar { background: #ddf47e; }
+.mc-feed-row:nth-child(4n + 4) .mc-avatar { background: #a8dcc8; }
+.mc-feed-row.newest .mc-avatar {
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.mc-feed-tag {
+  font-family: var(--mc-ui);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.mc-feed-amount {
+  color: var(--text);
+  font-weight: 700;
+}
+.mc-online-dot {
+  background: var(--success);
+}
+
+/* KPIs: white cards; online is periwinkle, money is lime. */
+.mc-kpi {
+  padding: 12px 24px;
+  border: 1px solid var(--card-border);
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--shadow-app);
+}
+.mc-kpi-value {
+  margin: 2px 0 4px;
+  font-size: 42px;
+  font-weight: 600;
+}
+.mc-kpi.live {
+  --mc-ink: var(--ink);
+  --mc-muted: rgba(15, 15, 18, 0.6);
+  --mc-positive: var(--ink);
+  border-color: transparent;
+  background: var(--peri);
+  color: var(--ink);
+}
+.mc-kpi.money {
+  --mc-ink: var(--lime-ink);
+  --mc-muted: rgba(26, 26, 26, 0.6);
+  border-color: transparent;
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.mc-kpi.money .mc-kpi-value {
+  color: var(--lime-ink);
+}
+.mc-kpi.live .mc-delta,
+.mc-kpi.money .mc-delta {
+  background: var(--ink);
+  color: #ffffff;
+}
+.mc-kpi-flash {
+  border-color: var(--peri);
+}
+
+/* Terminal: a second ink surface along the bottom. */
+.mc-terminal {
+  --mc-ink: #ffffff;
+  --mc-muted: rgba(255, 255, 255, 0.55);
+  --mc-line: rgba(255, 255, 255, 0.08);
+  --text-faint: rgba(255, 255, 255, 0.4);
+  border: 1px solid var(--card-border);
+  border-radius: 28px;
+  background: var(--ink);
+  color: #ffffff;
+}
+.mc-terminal-head {
+  padding: 6px 24px;
+  background: transparent;
+  font-family: var(--mc-ui);
+  font-weight: 600;
+}
+.mc-terminal-dots span:nth-child(1) { background: #ff7a7e; }
+.mc-terminal-dots span:nth-child(2) { background: #f0c060; }
+.mc-terminal-dots span:nth-child(3) { background: var(--lime); }
+.mc-terminal-state {
+  color: var(--lime);
+}
+.mc-terminal-body {
+  padding: 2px 24px 10px;
+}
+.mc-term-tag {
+  color: var(--peri);
+}
+.mc-term-tag.tag-buy,
+.mc-term-tag.tag-join {
+  color: var(--lime);
+}
+.mc-term-cursor {
+  background: var(--lime);
+}
+
+/* Toasts and the milestone: ink, with lime money. */
+.mc-toast {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 28px;
+  background: var(--ink);
+  box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  --mc-muted: rgba(255, 255, 255, 0.6);
+}
+.mc-toast-amount,
+.mc-milestone-amount {
+  color: var(--lime);
+}
+.mc-burst {
+  border-color: var(--lime);
+}
+.mc-milestone {
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--peri) 22%, transparent), color-mix(in srgb, var(--bg) 88%, transparent) 70%);
+}
+.mc-milestone-card {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 36px;
+  background: var(--ink);
+  color: #ffffff;
+  --mc-muted: rgba(255, 255, 255, 0.6);
+}
+
+/* Celebration ring */
+.mc-cheer-track {
+  stroke: var(--field);
+}
+.mc-cheer-fill {
+  stroke: var(--accent);
+  filter: none;
+}
+.mc-cheer-icon {
+  color: var(--accent);
+}
+.mc-cheer-dial {
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-app);
+}
+
+/* On-screen controls: pills. */
+.mc-btn {
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--card-border);
+  background: var(--surface);
+  box-shadow: var(--shadow-app);
+  font: 600 13.5px var(--mc-ui);
+}
+.mc-btn.nudge {
+  border-color: transparent;
+  background: var(--btn);
+  color: var(--on-btn);
+}
+.mc-kbd {
+  border: 0;
+  background: var(--field);
+  font-family: var(--mc-ui);
+  font-weight: 600;
+}
+.mc-btn.nudge .mc-kbd {
+  background: rgba(255, 255, 255, 0.18);
+  color: inherit;
+}
+.mc-status {
+  background: var(--surface);
+  box-shadow: var(--shadow-app);
+}
+.mc-demo {
+  color: var(--text-muted);
+  font-family: var(--mc-ui);
+  font-weight: 600;
+}
+
+/* ------------------------------ team goals ------------------------------ */
+
+.mc-goals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.mc-goals-edit,
+.mc-goal-next,
+.mc-goals-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink-2);
+  color: #ffffff;
+  font: 600 13px var(--mc-ui);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    transform 0.2s var(--mc-spring);
+}
+.mc-goals-edit:hover {
+  background: #2a2a33;
+}
+.mc-goals-edit:active,
+.mc-goal-next:active {
+  transform: scale(0.95);
+}
+.mc-goal-next {
+  height: 28px;
+  background: var(--lime);
+  color: var(--lime-ink);
+  animation: mc-halo-lime 2s ease-out infinite;
+}
+.mc-goals-empty {
+  height: 44px;
+  justify-content: center;
+  background: var(--ink-2);
+}
+@keyframes mc-halo-lime {
+  0% {
+    box-shadow: 0 0 0 0 rgba(221, 244, 126, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+/* The editor sits outside the scaled stage, at normal size. */
+.mc-goal-modal {
+  z-index: 60;
+}
+.mc-goal-modal .modal-head {
+  align-items: flex-start;
+}
+.mc-goal-modal .modal-head p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+}
+.mc-goal-modal-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+.mc-goal-rows {
+  display: grid;
+  gap: 12px;
+}
+.mc-goal-edit {
+  padding: 14px;
+  border-radius: 22px;
+  background: var(--surface-hover);
+  transition: box-shadow 0.3s;
+}
+.mc-goal-edit.focused {
+  box-shadow: 0 0 0 2px var(--lime) inset;
+}
+.mc-goal-edit-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mc-goal-edit-head .input {
+  flex: 1;
+  background: var(--surface);
+  font-weight: 600;
+}
+.mc-goal-edit-n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--btn);
+  color: var(--on-btn);
+  font-size: 13px;
+  font-weight: 700;
+}
+.mc-goal-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.mc-goal-edit-grid .field {
+  margin: 0;
+}
+.mc-goal-edit-grid .field > span {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.mc-goal-edit-grid .field small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.mc-goal-edit-grid .input,
+.mc-goal-edit-grid .select {
+  background-color: var(--surface);
+}
+.mc-goal-suggest {
+  color: var(--success) !important;
+  font-weight: 600;
+}
+.mc-goal-add {
+  width: 100%;
+  margin-top: 12px;
+  border-style: dashed;
+}
+
+/* KPI cards: label, number and note centred top to bottom with breathing
+   room, so the note never sits on the card's edge. */
+.mc-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 24px;
+}
+.mc-kpi .mc-eyebrow {
+  line-height: 1;
+}
+.mc-kpi-value {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1;
+}
+.mc-kpi .mc-muted {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

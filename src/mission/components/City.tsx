@@ -18,14 +18,14 @@ import type { ActionIcon, LiveUser, PageId, Snapshot } from '../types'
 
 /** City box inside column 2; the iso origin sits so the tallest roof clears the top. */
 const CITY_W = 620
-const CITY_H = 428
+const CITY_H = 396
 const CX = CITY_W / 2
-const CY = 280
+const CY = 262
 const STEP = 100
 /** Half the width of a building's footprint. */
 const W = 46
 const MIN_H = 36
-const MAX_EXTRA = 104
+const MAX_EXTRA = 86
 const DRONE_MIN_Y = 30
 const SPRING = { type: 'spring', stiffness: 260, damping: 20 } as const
 
@@ -101,14 +101,34 @@ export function City({ s, activeIds }: { s: Snapshot | null; activeIds: Set<stri
             h={height(b.id)}
             name={b.name}
             people={here.get(b.id)?.length ?? 0}
+            visits={visits?.[b.id] ?? 0}
           />
         )
       })}
+      <Legend />
       <AnimatePresence>
         {drones.map(({ u, x, y }) => (
           <Drone key={u.id} user={u} x={x} y={y} active={activeIds.has(u.id)} />
         ))}
       </AnimatePresence>
+    </div>
+  )
+}
+
+/** How to read the map, for anyone walking past the screen. */
+function Legend() {
+  return (
+    <div className="mc-legend" aria-hidden="true">
+      <div className="mc-legend-title">How to read the map</div>
+      <div>
+        <span className="mc-legend-bldg" /> Each building is a page of the app
+      </div>
+      <div>
+        <span className="mc-legend-tall" /> Taller means more visits today
+      </div>
+      <div>
+        <span className="mc-legend-drone" /> A bubble is one person, right now
+      </div>
     </div>
   )
 }
@@ -180,7 +200,21 @@ function Building({
 }
 
 /** Drawn above every building, so a front tower never hides a back label. */
-function BuildingChip({ x, y, h, name, people }: { x: number; y: number; h: number; name: string; people: number }) {
+function BuildingChip({
+  x,
+  y,
+  h,
+  name,
+  people,
+  visits,
+}: {
+  x: number
+  y: number
+  h: number
+  name: string
+  people: number
+  visits: number
+}) {
   // The chip flashes whenever someone new walks in.
   const [flash, setFlash] = useState(0)
   const prev = useRef(people)
@@ -190,7 +224,11 @@ function BuildingChip({ x, y, h, name, people }: { x: number; y: number; h: numb
   }, [people])
 
   return (
-    <span className="mc-chip mc-building-chip" style={{ left: x, top: y - h - W / 2 - 30 }}>
+    <span
+      className="mc-chip mc-building-chip"
+      style={{ left: x, top: y - h - W / 2 - 30 }}
+      title={`${name}: ${people} here now · ${visits.toLocaleString('en-US')} visits today`}
+    >
       {name}
       <span className={`mc-chip-count${people ? ' on' : ''}`}>{people}</span>
       {flash > 0 && <span key={flash} className="mc-chip-flash" />}

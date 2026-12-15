@@ -42,11 +42,40 @@ export function Login() {
 
   return (
     <div className="login-screen">
+      <div className="login-frame">
+      {/* The ink showcase half, as on the Business panel's sign-in page. */}
+      <aside className="login-show" aria-hidden="true">
+        <div className="login-show-top">
+          <BrandMark />
+          TH-Labs Studio
+        </div>
+        <h2>
+          Every user, payment and dub, <span>in one calm place.</span>
+        </h2>
+        <div className="login-cards">
+          <div className="login-float lime" style={{ left: 0, top: 30 }}>
+            <small>Earned today</small>
+            <b>$874</b>
+          </div>
+          <div className="login-float" style={{ left: 170, top: 0, animationDelay: '-2s' }}>
+            <small>Activity, last 24 h</small>
+            <div className="login-bars">
+              {[60, 85, 40, 95, 70, 55, 100, 75].map((h, i) => (
+                <i key={i} style={{ height: `${h}%`, animationDelay: `${i * -0.3}s` }} />
+              ))}
+            </div>
+          </div>
+          <div className="login-float peri" style={{ left: 60, top: 150, animationDelay: '-4s' }}>
+            <small>Online right now</small>
+            <b>15 people</b>
+          </div>
+        </div>
+      </aside>
       <form className="login-card" onSubmit={onSubmit}>
         <div className="login-head">
           <BrandMark />
-          <h1>TH-Labs Studio</h1>
-          <p>Sign in to the admin panel</p>
+          <h1>Welcome back</h1>
+          <p>Sign in to the TH-Labs admin panel.</p>
         </div>
 
         {error && (
@@ -99,6 +128,7 @@ export function Login() {
 
         <div className="login-foot">Requires an ADMIN or SUPERADMIN account.</div>
       </form>
+      </div>
     </div>
   )
 }

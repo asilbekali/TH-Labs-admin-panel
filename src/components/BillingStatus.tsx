@@ -1,27 +1,42 @@
 import { formatNumber } from '../lib/format'
-import { packIsWired, type BillingOverview, type CreditPack } from '../lib/types'
-import { Badge, CopyValue, ErrorState, StatusRow } from './ui'
+import {
+  packIsWired,
+  planIsWired,
+  walletOf,
+  type BillingOverview,
+  type BillingPlan,
+  type CreditPack,
+} from '../lib/types'
+import { Badge, ErrorState, StatusRow } from './ui'
 import { IconRefresh } from './icons'
 
 /* -------------------------------------------------------------------------- */
 /* Billing health                                                              */
 /* -------------------------------------------------------------------------- */
 
-/* -------------------------------------------------------------------------- */
-
+/**
+ * Can people buy right now? Every payment goes through Octo Bank: the API
+ * asks Octo for an amount and Octo creates and settles the transaction. The
+ * team does not run Octo, so this card checks only what admins control —
+ * that each plan and pack has a price Octo can charge — and passes on anything
+ * the API reports about Octo for the developers.
+ */
 export function BillingStatus({
   data,
   loading,
   error,
   onRetry,
-  realtimePacks = null,
+  plans = null,
+  packs = null,
 }: {
   data: BillingOverview | null
   loading: boolean
   error: Error | null
   onRetry: () => void
-  /** REALTIME packs from the pack list; null while it is still loading. */
-  realtimePacks?: CreditPack[] | null
+  /** The plan list; null while loading or where the screen does not load it. */
+  plans?: BillingPlan[] | null
+  /** Every pack, both wallets; null while loading or not loaded. */
+  packs?: CreditPack[] | null
 }) {
   if (loading) {
     return <div className="skeleton" style={{ height: 150, marginBottom: 20 }} />
@@ -29,50 +44,25 @@ export function BillingStatus({
   if (error) return <ErrorState error={error} onRetry={onRetry} />
   if (!data) return null
 
-  const planIssues = data.plans?.unconfigured ?? []
-  const packIssues = data.creditPacks?.unconfigured ?? []
-
-  // Octo health. The overview may report it directly; the pack list always
-  // tells us whether any minute pack can actually be bought.
-  const octoConfigured = data.octo?.configured
+  const octoDown = data.octo?.configured === false
   const octoTest = data.octo?.testMode === true
-  const sellableMinutePacks = (realtimePacks ?? []).filter((p) => p.active && packIsWired(p))
-  const unattachedMinutePacks = (realtimePacks ?? []).filter((p) => p.active && !packIsWired(p))
-  const realtimeOnSale = realtimePacks == null || sellableMinutePacks.length > 0
 
-  const ready =
-    data.canGrantCredits &&
-    !planIssues.length &&
-    !packIssues.length &&
-    realtimeOnSale &&
-    octoConfigured !== false &&
-    !octoTest &&
-    !unattachedMinutePacks.length
+  const activePlans = (plans ?? []).filter((p) => p.sellable && p.active)
+  const unpricedPlans = activePlans.filter((p) => !planIsWired(p))
+  const activePacks = (packs ?? []).filter((p) => p.active)
+  const unpricedPacks = activePacks.filter((p) => !packIsWired(p))
+  const minutesOnSale = activePacks.filter((p) => walletOf(p.wallet) === 'REALTIME' && packIsWired(p))
+  const tokensOnSale = activePacks.filter((p) => walletOf(p.wallet) === 'DUB' && packIsWired(p))
+
+  const ready = !octoDown && !unpricedPlans.length && !unpricedPacks.length && (packs == null || minutesOnSale.length > 0)
 
   return (
     <div className="section">
-      {/*
-        Without the Lemon Squeezy API key the API cannot ask LS whether an order
-        was paid, so nothing can ever be credited. It gets the loudest treatment
-        on the page and sits above everything else.
-      */}
-      {!data.canGrantCredits && (
-        <div className="alert critical" style={{ marginBottom: 14 }}>
-          <div className="alert-body">
-            <strong>AI-dubbing purchases cannot grant tokens.</strong>
-            Until <code>LEMONSQUEEZY_API_KEY</code> is set on the API there is no way to verify
-            that a plan or token-pack order was paid, so the site keeps those Buy buttons disabled.
-            Real-time minutes go through Octo and are not affected.
-          </div>
-        </div>
-      )}
-
       <div className="card card-pad">
         <div className="status-head">
-          <h2>Billing health</h2>
+          <h2>Can people buy right now?</h2>
           <div className="spacer" />
-          <Badge>AI dubbing · {data.provider === 'lemonsqueezy' ? 'Lemon Squeezy' : data.provider}</Badge>
-          <Badge tone="violet">Real-time · Octo{octoTest ? ' (test)' : ''}</Badge>
+          <Badge tone="violet">Payments · Octo Bank{octoTest ? ' (test)' : ''}</Badge>
           <button className="btn btn-sm" onClick={onRetry}>
             <IconRefresh />
             Refresh
@@ -80,113 +70,73 @@ export function BillingStatus({
         </div>
 
         <div className="status-list">
-          <StatusRow
-            severity={data.canGrantCredits ? 'ok' : 'critical'}
-            title={
-              data.canGrantCredits
-                ? 'Lemon Squeezy API key configured'
-                : 'Lemon Squeezy API key NOT configured'
-            }
-          >
-            {data.canGrantCredits
-              ? 'AI-dubbing plan and token-pack orders are verified with Lemon Squeezy and credited.'
-              : 'Set LEMONSQUEEZY_API_KEY on the API.'}
-          </StatusRow>
-
-          <StatusRow severity="ok" title="Lemon Squeezy needs no webhook">
-            {data.webhook?.note ??
-              'Purchases are found by polling the Lemon Squeezy API for the account’s orders.'}
-          </StatusRow>
-
-          {octoConfigured === false && (
-            <StatusRow severity="critical" title="Octo NOT configured">
-              Set <code>OCTO_SHOP_ID</code> and <code>OCTO_SECRET</code> on the API (Octo personal
-              cabinet → shop). Until then no real-time checkout can be created.
+          {octoDown ? (
+            <StatusRow severity="critical" title="The API cannot reach Octo">
+              Nobody can pay until this is fixed on the server. Tell the developers: the API reports
+              Octo as not set up.
+            </StatusRow>
+          ) : (
+            <StatusRow severity="ok" title="Payments go through Octo Bank">
+              When someone buys, the API asks Octo for the amount and Octo runs the payment. Tokens or
+              minutes are added once Octo confirms it.
             </StatusRow>
           )}
 
           {octoTest && (
             <StatusRow severity="warn" title="Octo is in test mode">
-              Payments are created with <code>test: true</code> — buyers get minutes without being
-              charged. Turn it off before going live.
+              Buyers get tokens without being charged. The developers switch this off on the server.
             </StatusRow>
           )}
 
-          {data.octo?.notifyUrl && (
-            <StatusRow severity="ok" title="Octo notification URL">
-              Set this as the notify URL in the Octo cabinet: <CopyValue value={data.octo.notifyUrl} />
+          {plans != null && unpricedPlans.length > 0 && (
+            <StatusRow severity="warn" title={`${unpricedPlans.length} plan(s) need a price`}>
+              Active but priced at zero, so they cannot be bought:{' '}
+              {unpricedPlans.map((p) => `${p.tier}/${p.cycle}`).join(', ')}.
             </StatusRow>
           )}
 
-          {realtimePacks != null && !sellableMinutePacks.length && (
+          {packs != null && unpricedPacks.length > 0 && (
+            <StatusRow severity="warn" title={`${unpricedPacks.length} pack(s) cannot be bought`}>
+              Needs a price above zero in UZS or USD: {unpricedPacks.map((p) => p.slug).join(', ')}.
+            </StatusRow>
+          )}
+
+          {packs != null && minutesOnSale.length === 0 && (
             <StatusRow severity="critical" title="No real-time minutes are on sale">
-              No active minute pack has a price Octo can charge, so the Realtime page and the
-              extension have nothing to sell. Add realtime_10 / _30 / _60 below.
+              The Realtime page and the extension have nothing to sell. Add an active minute pack
+              with a price below.
             </StatusRow>
           )}
 
-          {unattachedMinutePacks.length > 0 && (
-            <StatusRow
-              severity="warn"
-              title={`${unattachedMinutePacks.length} minute pack(s) cannot be bought`}
-            >
-              Needs a price in UZS or USD: {unattachedMinutePacks.map((p) => p.slug).join(', ')}.
+          {packs != null && minutesOnSale.length > 0 && (
+            <StatusRow severity="ok" title="Real-time minutes are on sale">
+              {minutesOnSale.length} minute pack(s): {minutesOnSale.map((p) => p.slug).join(', ')}.
             </StatusRow>
           )}
 
-          {realtimePacks != null && sellableMinutePacks.length > 0 && octoConfigured !== false && (
-            <StatusRow severity="ok" title="Real-time minutes are on sale through Octo">
-              {sellableMinutePacks.length} minute pack(s) on sale:{' '}
-              {sellableMinutePacks.map((p) => p.slug).join(', ')}.
+          {packs != null && tokensOnSale.length > 0 && (
+            <StatusRow severity="ok" title="AI-dubbing tokens are on sale">
+              {tokensOnSale.length} token pack(s): {tokensOnSale.map((p) => p.slug).join(', ')}.
             </StatusRow>
           )}
 
-          {planIssues.length > 0 && (
-            <StatusRow severity="warn" title={`${planIssues.length} AI-dubbing plan(s) cannot be bought`}>
-              Missing a checkout link or variant id: {planIssues.join(', ')}.
-            </StatusRow>
-          )}
-
-          {packIssues.length > 0 && (
-            <StatusRow
-              severity="warn"
-              title={`${packIssues.length} pack(s) cannot be bought`}
-            >
-              Not wired to a checkout: {packIssues.join(', ')}.
-            </StatusRow>
-          )}
-
-          {ready && (
-            <StatusRow severity="ok" title="Everything is wired up">
-              {data.plans?.sellable ?? 0} of {data.plans?.total ?? 0} plans and{' '}
-              {data.creditPacks?.active ?? 0} of {data.creditPacks?.total ?? 0} packs are ready to
-              sell, across both wallets.
+          {ready && plans != null && packs != null && (
+            <StatusRow severity="ok" title="Everything is on sale">
+              {activePlans.length} plan(s) and {activePacks.length} pack(s) can be bought.
             </StatusRow>
           )}
         </div>
 
-        {data.successUrl && (
-          <div className="status-success-url">
-            <div className="fact-key">Success URL</div>
-            <CopyValue value={data.successUrl} />
-            <p className="text-muted" style={{ marginTop: 6, fontSize: 13 }}>
-              Set this as the redirect / confirmation button link on every Lemon Squeezy product,
-              so buyers come straight back and are credited in seconds. Without it they are still
-              credited by the background poll within about five minutes.
-            </p>
-          </div>
-        )}
-
         <div className="status-facts">
-          <Fact label="Dub plans" value={`${data.plans?.sellable ?? 0} sellable / ${data.plans?.total ?? 0}`} />
+          <Fact
+            label="Paid plans"
+            value={plans ? `${activePlans.length} active / ${plans.filter((p) => p.sellable).length}` : `${data.plans?.total ?? 0} in total`}
+          />
           <Fact
             label="Packs (both wallets)"
-            value={`${data.creditPacks?.active ?? 0} active / ${data.creditPacks?.total ?? 0}`}
+            value={packs ? `${activePacks.length} active / ${packs.length}` : `${data.creditPacks?.active ?? 0} active / ${data.creditPacks?.total ?? 0}`}
           />
-          <Fact
-            label="Dub tokens per minute"
-            value={formatNumber(data.tariff?.creditsPerMinute)}
-          />
+          <Fact label="Dub tokens per minute" value={formatNumber(data.tariff?.creditsPerMinute)} />
           {Object.entries(data.qualityCost ?? {}).map(([quality, cost]) => (
             <Fact key={quality} label={`Dub cost · ${quality}`} value={`${formatNumber(cost)} tokens`} />
           ))}
@@ -204,4 +154,3 @@ function Fact({ label, value }: { label: string; value: string }) {
     </div>
   )
 }
-

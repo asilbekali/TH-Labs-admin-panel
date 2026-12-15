@@ -331,7 +331,8 @@ export function CopyValue({ value, empty = '—' }: { value?: string | null; emp
       }}
     >
       <span className="mono truncate">{value}</span>
-      {copied ? <IconCheck /> : <IconCopy />}
+      {copied ? <IconCheck className="pop-in" /> : <IconCopy />}
+      {copied && <span className="copied-tip">Copied</span>}
     </button>
   )
 }
@@ -360,11 +361,12 @@ export function BarChart({ series, height = 120 }: { series: ChartPoint[]; heigh
 
   return (
     <div className="chart" style={{ height }}>
-      {series.map((point) => {
+      {series.map((point, i) => {
         const ok = Math.max(point.total - point.failed, 0)
         return (
           <div
             className="chart-col"
+            style={{ animationDelay: `${i * 22}ms` }}
             key={point.at}
             title={`${new Date(point.at).toLocaleString()} — ${point.total} events, ${point.failed} failed`}
           >

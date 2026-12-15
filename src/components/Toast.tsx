@@ -7,7 +7,11 @@ interface Toast {
   id: number
   kind: ToastKind
   message: string
+  ms: number
+  leaving?: boolean
 }
+
+const EXIT_MS = 220
 
 interface ToastContextValue {
   toast: (message: string, kind?: ToastKind) => void
@@ -22,15 +26,18 @@ let nextId = 1
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
 
+  // Slide out first, then unmount, so a toast never just blinks away.
   const dismiss = useCallback((id: number) => {
-    setToasts((list) => list.filter((t) => t.id !== id))
+    setToasts((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t)))
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), EXIT_MS)
   }, [])
 
   const toast = useCallback(
     (message: string, kind: ToastKind = 'success') => {
       const id = nextId++
-      setToasts((list) => [...list, { id, kind, message }])
-      setTimeout(() => dismiss(id), kind === 'error' ? 6000 : 3500)
+      const ms = kind === 'error' ? 6000 : 3500
+      setToasts((list) => [...list, { id, kind, message, ms }])
+      setTimeout(() => dismiss(id), ms)
     },
     [dismiss],
   )
@@ -50,7 +57,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-stack" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)}>
+          <div
+            key={t.id}
+            className={`toast ${t.kind}${t.leaving ? ' leaving' : ''}`}
+            onClick={() => dismiss(t.id)}
+            title="Click to dismiss"
+          >
             {t.kind === 'success' && <IconCheck />}
             {t.kind === 'error' && <IconAlert />}
             {t.kind === 'info' && <IconInfo />}

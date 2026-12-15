@@ -89,16 +89,21 @@ export function walletOf(value: unknown): Wallet {
 export const OCTO_CURRENCIES = ['UZS', 'USD']
 
 /**
- * Whether a pack can actually be bought. A token pack needs both Lemon Squeezy
- * halves, which the API reports as `configured`. A real-time pack is sold
- * through Octo, which creates the payment from the pack's own price at
- * checkout — there is no external id to attach. Deriving it here keeps it
- * right even on an API build whose `configured` only looks at Lemon Squeezy.
+ * Whether a pack can actually be bought. Every purchase goes through Octo
+ * Bank: the API sends Octo a request for this pack's amount and Octo creates
+ * and settles the transaction. There is nothing to attach, so a pack sells
+ * when it has a price Octo can charge. Derived here rather than read from
+ * `configured`, which older API builds computed from Lemon Squeezy fields.
  */
 export function packIsWired(pack: CreditPack): boolean {
-  if (walletOf(pack.wallet) !== 'REALTIME') return pack.configured
   // A zero price would ask Octo for total_sum 0, which it cannot charge.
-  return pack.priceCents > 0 && OCTO_CURRENCIES.includes(String(pack.currency ?? '').toUpperCase())
+  const currency = String(pack.currency || 'USD').toUpperCase()
+  return pack.priceCents > 0 && OCTO_CURRENCIES.includes(currency)
+}
+
+/** A plan sells through Octo ({ wallet: "PLAN", tier, cycle }) once it has a price. */
+export function planIsWired(plan: BillingPlan): boolean {
+  return plan.sellable && plan.priceCents > 0
 }
 
 /** AI-dubbing tokens, whichever field name this API build uses. */

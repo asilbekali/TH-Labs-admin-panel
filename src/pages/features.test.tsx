@@ -173,7 +173,7 @@ describe('login', () => {
   it('shows the TH-Labs logo', async () => {
     stubApi({ me: ADMIN, signedIn: false })
     await open('/login')
-    expect(screen.getByAltText('TH-Labs')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'TH-Labs' })).toBeTruthy()
   })
 })
 

@@ -15,7 +15,24 @@ import {
   InfoNote,
   WrongApiBaseNote,
 } from '../components/ui'
-import { IconCard, IconList, IconMessage, IconPulse, IconUsers } from '../components/icons'
+import {
+  IconActivity,
+  IconAlert,
+  IconBuilding,
+  IconCard,
+  IconCoin,
+  IconGift,
+  IconGlobe,
+  IconList,
+  IconMail,
+  IconMessage,
+  IconPulse,
+  IconTicket,
+  IconUserPlus,
+  IconUsers,
+} from '../components/icons'
+import { Kpi, KpiRow, Panel } from '../components/page'
+import { ArrowRight } from 'lucide-react'
 
 /** The stats window the dashboard chart covers. */
 const WINDOW_HOURS = 24
@@ -47,13 +64,92 @@ export function Dashboard() {
     isWrongApiBase,
   )
 
+  const health = useQuery((signal) => endpoints.health(signal))
+
+  const failRate = stats.data ? 1 - (stats.data.successRate ?? 1) : null
+  const systems: Array<{
+    name: string
+    detail: string
+    state: 'ok' | 'warn' | 'bad' | 'idle'
+    to: string
+    icon: React.ReactNode
+  }> = [
+    {
+      name: 'API',
+      detail: health.error
+        ? 'Not answering'
+        : health.data
+          ? `Mode ${health.data.mode}${health.data.version ? ` · v${health.data.version}` : ''}`
+          : 'Checking…',
+      state: health.error ? 'bad' : !health.data ? 'idle' : health.data.mode === 'ok' ? 'ok' : 'warn',
+      to: '/activity',
+      icon: <IconPulse />,
+    },
+    {
+      name: 'Database and dubbing pipeline',
+      detail: health.data ? `Database ${health.data.database} · pipeline ${health.data.pipeline}` : 'Checking…',
+      state: !health.data
+        ? 'idle'
+        : health.data.database === 'up' && (health.data.pipeline === 'up' || health.data.pipeline === 'ok')
+          ? 'ok'
+          : health.data.database === 'up'
+            ? 'warn'
+            : 'bad',
+      to: '/activity',
+      icon: <IconActivity />,
+    },
+    {
+      name: 'Payments · Octo Bank',
+      detail:
+        overview.data?.octo?.configured === false
+          ? 'The API cannot reach Octo'
+          : overview.data?.octo?.testMode
+            ? 'Test mode: nobody is charged'
+            : 'Octo runs every payment',
+      state: overview.error
+        ? 'idle'
+        : overview.data?.octo?.configured === false
+          ? 'bad'
+          : overview.data?.octo?.testMode
+            ? 'warn'
+            : overview.data
+              ? 'ok'
+              : 'idle',
+      to: '/billing',
+      icon: <IconCard />,
+    },
+    {
+      name: 'Errors, last 24 hours',
+      detail:
+        stats.data && failRate != null
+          ? `${formatNumber(stats.data.failed)} failed of ${formatNumber(stats.data.counted)} · ${Math.round(
+              (stats.data.successRate ?? 0) * 100,
+            )}% fine`
+          : 'Waiting for the activity log',
+      state: failRate == null ? 'idle' : failRate > 0.05 ? 'bad' : failRate > 0.01 ? 'warn' : 'ok',
+      to: '/activity',
+      icon: <IconAlert />,
+    },
+    {
+      name: 'Feedback inbox',
+      detail:
+        untriaged.count == null
+          ? 'Not available on this API build'
+          : untriaged.count === 0
+            ? 'Nobody is waiting on us'
+            : `${untriaged.count} message(s) nobody has read`,
+      state: untriaged.count == null ? 'idle' : untriaged.count > 0 ? 'warn' : 'ok',
+      to: '/feedback',
+      icon: <IconMessage />,
+    },
+  ]
+  const worst = systems.some((x) => x.state === 'bad') ? 'bad' : systems.some((x) => x.state === 'warn') ? 'warn' : 'ok'
+  const first = user?.name?.split(' ')[0] || user?.email
+  const hour = new Date().getHours()
+  const greeting = hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+
   return (
     <>
-      <p className="page-intro">
-        Welcome back, {user?.name?.split(' ')[0] || user?.email}. Here is the current state of the
-        platform.
-      </p>
-
       {/* A wrong API base breaks every screen at once and is not any screen's
           own fault, so it is reported once, here, above everything else. */}
       {misrouted && (
@@ -63,33 +159,61 @@ export function Dashboard() {
         />
       )}
 
-      {/* Billing health is the first thing on the page — a missing Lemon Squeezy
-          API key means no purchase can be credited, and nothing else shows it. */}
-      {isMissingRoute(overview.error) ? (
-        <InfoNote title="This API build has no admin billing endpoints" tone="warn">
-          <code>/v1/admin/billing/overview</code> answered <code>404</code>, so billing health
-          cannot be checked from here until the API is redeployed.
-        </InfoNote>
-      ) : (
-        <BillingStatus
-          data={overview.data}
-          loading={overview.initialLoading}
-          error={overview.error}
-          onRetry={overview.refetch}
-        />
-      )}
+      {/* ---------------------------- command center ---------------------------- */}
+      <section className="cc-hero" aria-label="System status">
+        <div className="cc-hello">
+          <span className={`cc-state ${worst}`}>
+            <span className="cc-state-dot" />
+            {worst === 'ok' ? 'All systems running' : worst === 'warn' ? 'Something needs a look' : 'Something is down'}
+          </span>
+          <h2>
+            {greeting}, {first}. <span>TH-Labs is in your hands.</span>
+          </h2>
+          <p>
+            The whole AI platform at a glance: who is using it, what it earns, and anything that needs
+            you. Every light on the right opens the screen that fixes it.
+          </p>
+          <div className="cc-hello-actions">
+            <Link to="/city" className="btn">
+              <IconGlobe />
+              Open mission control
+              <ArrowRight strokeWidth={2} aria-hidden />
+            </Link>
+            <Link to="/users" className="btn alt">
+              <IconUsers />
+              Find a user
+            </Link>
+          </div>
+        </div>
+        <div className="cc-systems">
+          <div className="cc-systems-head">System check</div>
+          {systems.map((x) => (
+            <Link key={x.name} to={x.to} className="cc-sys">
+              <span className="cc-sys-icon">{x.icon}</span>
+              <span className="cc-sys-text">
+                <strong>{x.name}</strong>
+                <span>{x.detail}</span>
+              </span>
+              <span className={`cc-light ${x.state}`}>
+                {x.state === 'ok' ? 'OK' : x.state === 'warn' ? 'Check' : x.state === 'bad' ? 'Down' : '—'}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
-      <div className="stat-grid section">
-        <Stat
+      {/* ------------------------------ live numbers ----------------------------- */}
+      <KpiRow>
+        <Kpi
+          tone="lime"
+          icon={<IconUsers />}
           label="Total users"
           value={users.initialLoading ? null : userRows.length}
           hint={`${newThisWeek} joined in the last 7 days`}
-          icon={<IconUsers />}
         />
-        {/* Untriaged feedback sits in the top row on purpose: a user who wrote
-            in is waiting on a person, and the one screen everyone opens is the
-            only place that reliably gets noticed. */}
-        <Stat
+        <Kpi
+          tone={untriaged.count ? 'peri' : 'plain'}
+          icon={<IconMessage />}
           label="Feedback to triage"
           value={untriaged.loading ? null : untriaged.count}
           hint={
@@ -99,28 +223,22 @@ export function Dashboard() {
                 ? 'Nothing waiting — the inbox is clear'
                 : 'Nobody has looked at these yet'
           }
-          icon={<IconMessage />}
-          tone={untriaged.count ? 'amber' : 'green'}
         />
-        <Stat
+        <Kpi
+          icon={<IconList />}
           label="Community"
           value={community.initialLoading ? null : (community.data?.length ?? 0)}
           hint="Signups from the landing page"
-          icon={<IconList />}
-          tone="green"
         />
-        <Stat
-          label="Sellable plans"
-          value={overview.data ? overview.data.plans?.sellable : null}
-          hint={
-            overview.data
-              ? `${overview.data.plans?.total ?? 0} in the catalogue`
-              : 'Requires admin billing'
-          }
+        <Kpi
           icon={<IconCard />}
-          tone="violet"
+          label="Plans on sale"
+          value={overview.data ? (overview.data.plans?.sellable ?? null) : null}
+          hint={overview.data ? `${overview.data.plans?.total ?? 0} in the catalogue` : 'Requires admin billing'}
         />
-        <Stat
+        <Kpi
+          tone={stats.data && stats.data.failed > 0 ? 'danger' : 'plain'}
+          icon={<IconPulse />}
           label={`Failures · ${WINDOW_HOURS}h`}
           value={stats.data ? stats.data.failed : null}
           hint={
@@ -128,29 +246,40 @@ export function Dashboard() {
               ? `${Math.round((stats.data.successRate ?? 0) * 100)}% success across ${formatNumber(stats.data.counted)} events`
               : 'Requires the activity log'
           }
-          icon={<IconPulse />}
-          tone="amber"
         />
-      </div>
+      </KpiRow>
 
       {users.error && !isMissingRoute(users.error) && (
         <ErrorState error={users.error} onRetry={users.refetch} />
       )}
 
-      {/* ------------------------------ chart ------------------------------- */}
-      <div className="section">
-        <div className="section-head">
-          <h2>Activity · last {WINDOW_HOURS} hours</h2>
-          <div className="spacer" />
-          {stats.data?.avgDurationMs != null && (
-            <Badge>avg {Math.round(stats.data.avgDurationMs)}ms</Badge>
-          )}
-          <Link className="btn btn-sm" to="/activity">
-            Open the log
-          </Link>
+      {/* ------------------------------ quick actions ----------------------------- */}
+      <Panel title="What do you want to do?" meta="The jobs admins do most, one tap away">
+        <div className="quick">
+          {QUICK.map((q) => (
+            <Link key={q.to + q.title} to={q.to} className="quick-tile">
+              <span className="quick-icon">{q.icon}</span>
+              <span className="quick-text">
+                <strong>{q.title}</strong>
+                <span>{q.sub}</span>
+              </span>
+            </Link>
+          ))}
         </div>
+      </Panel>
 
-        <div className="card card-pad">
+      {/* --------------------------- activity + inbox ---------------------------- */}
+      <div className="grid-main" style={{ marginTop: 24 }}>
+        <Panel
+          title={`Activity · last ${WINDOW_HOURS} hours`}
+          meta={stats.data?.avgDurationMs != null ? `avg ${Math.round(stats.data.avgDurationMs)}ms per request` : undefined}
+          actions={
+            <Link className="btn btn-sm" to="/activity">
+              Open the log
+              <ArrowRight strokeWidth={2} aria-hidden />
+            </Link>
+          }
+        >
           {isMissingRoute(stats.error) ? (
             <p className="text-muted" style={{ margin: 0, fontSize: 13 }}>
               <code>/v1/admin/logs/stats</code> is not present in this API build.
@@ -184,26 +313,20 @@ export function Dashboard() {
               </div>
             </>
           )}
-        </div>
-      </div>
+        </Panel>
 
-      {/* --------------------------- latest feedback ------------------------ */}
-      <div className="section">
-        <div className="section-head">
-          <h2>Latest feedback</h2>
-          <div className="spacer" />
-          {untriaged.count ? (
-            <Badge tone="amber">
-              <span className="dot" />
-              {untriaged.count} to triage
-            </Badge>
-          ) : null}
-          <Link className="btn btn-sm" to="/feedback">
-            Open the inbox
-          </Link>
-        </div>
-
-        <div className="card">
+        <Panel
+          title="Latest feedback"
+          meta={untriaged.count ? `${untriaged.count} to triage` : undefined}
+          pad={false}
+          actions={
+            <Link className="btn btn-sm" to="/feedback">
+              Inbox
+              <ArrowRight strokeWidth={2} aria-hidden />
+            </Link>
+          }
+        >
+        <div>
           {/* An older API build has no /v1/feedback at all — say so rather than
               showing an empty inbox, which would read as "nobody wrote in". */}
           {isMissingRoute(feedback.error) ? (
@@ -255,19 +378,22 @@ export function Dashboard() {
             <EmptyState title="No feedback yet" />
           )}
         </div>
+        </Panel>
       </div>
 
-      {/* --------------------------- recent activity ------------------------ */}
-      <div className="section">
-        <div className="section-head">
-          <h2>Recent activity</h2>
-          <div className="spacer" />
+      {/* ---------------------------- recent activity ---------------------------- */}
+      <Panel
+        title="Recent activity"
+        meta="Who did what, newest first"
+        pad={false}
+        actions={
           <Link className="btn btn-sm" to="/activity">
             Full log
+            <ArrowRight strokeWidth={2} aria-hidden />
           </Link>
-        </div>
-
-        <div className="card">
+        }
+      >
+        <div>
           {isMissingRoute(recent.error) || isMissingRoute(stats.error) ? (
             <div style={{ padding: 16 }}>
               <p className="text-muted" style={{ margin: 0, fontSize: 13 }}>
@@ -308,36 +434,36 @@ export function Dashboard() {
             <EmptyState title="Nothing recorded yet" />
           )}
         </div>
+      </Panel>
+
+      {/* ------------------------------ billing health ------------------------------ */}
+      <div style={{ marginTop: 24 }}>
+        {isMissingRoute(overview.error) ? (
+          <InfoNote title="This API build has no admin billing endpoints" tone="warn">
+            <code>/v1/admin/billing/overview</code> answered <code>404</code>, so billing health
+            cannot be checked from here until the API is redeployed.
+          </InfoNote>
+        ) : (
+          <BillingStatus
+            data={overview.data}
+            loading={overview.initialLoading}
+            error={overview.error}
+            onRetry={overview.refetch}
+          />
+        )}
       </div>
     </>
   )
 }
 
-function Stat({
-  label,
-  value,
-  hint,
-  icon,
-  tone = '',
-}: {
-  label: string
-  value: number | null | undefined
-  hint?: string
-  icon: React.ReactNode
-  tone?: string
-}) {
-  return (
-    <div className="stat">
-      <div className="stat-top">
-        <div className={`stat-icon ${tone}`}>{icon}</div>
-        {label}
-      </div>
-      {value === null || value === undefined ? (
-        <div className="stat-value text-faint">—</div>
-      ) : (
-        <div className="stat-value">{value.toLocaleString()}</div>
-      )}
-      {hint && <div className="stat-hint">{hint}</div>}
-    </div>
-  )
-}
+/** The jobs admins do most, as big tiles on the command center. */
+const QUICK = [
+  { to: '/users', title: 'Find or add a user', sub: 'Accounts, roles, balances', icon: <IconUserPlus /> },
+  { to: '/users', title: 'Gift tokens or minutes', sub: 'Open a user, then Gift', icon: <IconGift /> },
+  { to: '/feedback', title: 'Answer feedback', sub: 'Bugs, ideas, questions', icon: <IconMessage /> },
+  { to: '/mail', title: 'Send an email', sub: 'To users or the community', icon: <IconMail /> },
+  { to: '/promo-codes', title: 'Make a promo code', sub: 'Percent off, with limits', icon: <IconTicket /> },
+  { to: '/companies', title: 'Add a company', sub: 'B2B accounts and orders', icon: <IconBuilding /> },
+  { to: '/billing', title: 'Change prices', sub: 'Plans and packs', icon: <IconCoin /> },
+  { to: '/city', title: 'Mission control', sub: 'The live office screen', icon: <IconGlobe /> },
+]

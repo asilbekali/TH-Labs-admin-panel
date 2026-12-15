@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CreditCard, Sparkles, Video } from 'lucide-react'
+import { CreditCard, Mic, Sparkles, Video, Volume2 } from 'lucide-react'
 import { TIMEZONE } from '../config'
 import { useCountUp } from '../hooks'
 import { formatMoney, initials, timeAgo } from '../snapshot'
 import type { Feature, FeedItem, Snapshot, TermLine } from '../types'
+import { Confetti, DeltaFloats } from './Fx'
+import { useDeltas } from '../useDeltas'
 
 const SPRING = { type: 'spring', stiffness: 260, damping: 20 } as const
 
@@ -15,6 +17,7 @@ const FEATURES: Record<Feature, string> = {
   live: 'Real-time dubbing',
   tts: 'Text to speech',
 }
+const FEATURE_ICON = { video: Video, live: Mic, tts: Volume2 }
 
 export function FeatureUse({ s }: { s: Snapshot | null }) {
   const uses = s?.featureUsesToday ?? { video: 0, live: 0, tts: 0 }
@@ -25,14 +28,19 @@ export function FeatureUse({ s }: { s: Snapshot | null }) {
   return (
     <section className="mc-features">
       <div className="mc-section-head">
-        <span className="mc-eyebrow">04 / Feature use today</span>
+        <span className="mc-eyebrow">04 · Most used features today</span>
         <span className="mc-eyebrow">
-          <span className="mc-num mc-features-total">{total.toLocaleString('en-US')}</span> uses
+          <span className="mc-num mc-features-total">{total.toLocaleString('en-US')}</span> times used
         </span>
       </div>
-      {rows.map((f, i) => (
+      {rows.map((f, i) => {
+        const Icon = FEATURE_ICON[f]
+        return (
         <motion.div key={f} layout transition={SPRING} className={`mc-feature${i === 0 && total ? ' top' : ''}`}>
-          <span className="mc-feature-name">{FEATURES[f]}</span>
+          <span className="mc-feature-name">
+            <Icon size={16} strokeWidth={2} />
+            {FEATURES[f]}
+          </span>
           <span className="mc-bar">
             <motion.span
               className="mc-bar-fill"
@@ -43,10 +51,18 @@ export function FeatureUse({ s }: { s: Snapshot | null }) {
           </span>
           <span className="mc-num mc-feature-count">{uses[f].toLocaleString('en-US')}</span>
           <span className="mc-feature-share">{total ? Math.round((uses[f] / total) * 100) : 0}%</span>
+          <FeatureBump value={uses[f]} />
         </motion.div>
-      ))}
+        )
+      })}
     </section>
   )
+}
+
+/** A small "+1" over a feature row each time it is used. */
+function FeatureBump({ value }: { value: number }) {
+  const list = useDeltas(value)
+  return <DeltaFloats list={list} format={(d) => String(d)} />
 }
 
 /* ------------------------------ live activity ---------------------------- */
@@ -58,7 +74,7 @@ export function ActivityFeed({ s, now }: { s: Snapshot | null; now: number }) {
   return (
     <section className="mc-card mc-feed">
       <div className="mc-section-head">
-        <span className="mc-eyebrow">05 / Live activity</span>
+        <span className="mc-eyebrow">05 · What's happening now</span>
         <span className="mc-online">
           <span className="mc-online-dot" />
           {online} online now
@@ -105,19 +121,19 @@ function FeedRow({ f, now, newest, currency }: { f: FeedItem; now: number; newes
 export function KpiRow({ s }: { s: Snapshot | null }) {
   return (
     <section className="mc-kpis">
-      <Kpi label="People here right now" value={s?.peopleNow ?? null} sub={s ? `${s.websiteNow} on the website` : ''} />
-      <Kpi label="Visitors today" value={s?.visitorsToday ?? null} sub="On th-labs.uz" />
-      <Kpi label="New accounts today" value={s?.newAccountsToday ?? null} sub="People who signed up" />
+      <Kpi label="Online right now" value={s?.peopleNow ?? null} sub={s ? `${s.websiteNow} on the website, the rest in the app` : ''} live />
+      <Kpi label="Visitors today" value={s?.visitorsToday ?? null} sub="People who opened th-labs.uz" />
+      <Kpi label="New sign-ups today" value={s?.newAccountsToday ?? null} sub="Brand-new accounts" />
       <Kpi
         label="Purchases today"
         value={s?.purchasesToday ?? null}
-        sub={s ? `${s.creditsSoldToday.toLocaleString('en-US')} credits sold` : ''}
+        sub={s ? `${s.creditsSoldToday.toLocaleString('en-US')} tokens sold` : ''}
       />
       <Kpi
         label="Earned today"
         value={s?.earnedToday ?? null}
         format={(v) => formatMoney(v, s?.currency ?? 'usd')}
-        sub="From successful payments"
+        sub="Paid and confirmed today"
         money
       />
     </section>
@@ -130,14 +146,17 @@ function Kpi({
   sub,
   format = (v) => Math.round(v).toLocaleString('en-US'),
   money = false,
+  live = false,
 }: {
   label: string
   value: number | null
   sub: string
   format?: (v: number) => string
   money?: boolean
+  live?: boolean
 }) {
   const shown = useCountUp(value)
+  const deltas = useDeltas(value)
   // Flash and lift whenever the number changes after the first value.
   const [flash, setFlash] = useState(0)
   const prev = useRef(value)
@@ -147,10 +166,16 @@ function Kpi({
   }, [value])
 
   return (
-    <div className={`mc-kpi${money ? ' money' : ''}`}>
+    <div className={`mc-kpi${money ? ' money' : ''}${live ? ' live' : ''}`}>
       {flash > 0 && <span key={flash} className="mc-kpi-flash" />}
-      <div className="mc-eyebrow">{label}</div>
-      <div className="mc-num mc-kpi-value">{value == null ? '—' : format(shown)}</div>
+      <div className="mc-eyebrow">
+        {live && <span className="mc-kpi-live" />}
+        {label}
+      </div>
+      <div className="mc-num mc-kpi-value">
+        {value == null ? '—' : format(shown)}
+        <DeltaFloats list={deltas} format={(d) => format(d)} />
+      </div>
       <div className="mc-muted">{sub}</div>
     </div>
   )
@@ -238,7 +263,8 @@ export function PurchaseToast({ toast }: { toast: PurchaseToastData | null }) {
         >
           <span className="mc-burst" />
           <span className="mc-burst late" />
-          <div className="mc-eyebrow">New purchase</div>
+          <Confetti count={30} />
+          <div className="mc-eyebrow">Someone just paid</div>
           <div className="mc-toast-name">{toast.name}</div>
           <div className="mc-muted">{toast.pack}</div>
           <div className="mc-num mc-toast-amount">{formatMoney(toast.amount, toast.currency, true)}</div>
@@ -260,6 +286,7 @@ export function MilestoneToast({ amount }: { amount: string | null }) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.5 }}
         >
+          <Confetti count={90} mode="rain" />
           <motion.div
             className="mc-milestone-card"
             initial={{ scale: 0.6 }}

@@ -3,11 +3,10 @@ import { endpoints, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
 import { formatCents, formatNumber, formatRealtime, formatTokens } from '../lib/format'
 import {
-  LS_CHECKOUT_URL_PATTERN,
-  LS_VARIANT_ID_PATTERN,
   SLUG_PATTERN,
   OCTO_CURRENCIES,
   packIsWired,
+  planIsWired,
   walletOf,
   type BillingPlan,
   type CreateCreditPackInput,
@@ -20,9 +19,9 @@ import { GuardedIconButton } from '../auth/permissions'
 import { BillingStatus } from '../components/BillingStatus'
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
+import { Kpi, KpiRow, PageHero } from '../components/page'
 import {
   Badge,
-  CopyValue,
   EmptyState,
   ErrorState,
   Field,
@@ -33,48 +32,6 @@ import {
 import { IconEdit, IconPlus, IconRefresh, IconTrash } from '../components/icons'
 
 const TIER_TONE: Record<string, string> = { FREE: '', PRO: 'blue', STUDIO: 'violet' }
-
-const CHECKOUT_PLACEHOLDER = 'https://your-store.lemonsqueezy.com/checkout/buy/158094fd-…'
-
-/** Client-side mirror of the API's checks, so a typo is caught before a round trip. */
-function checkoutUrlError(value: string): string | undefined {
-  const v = value.trim()
-  if (!v || LS_CHECKOUT_URL_PATTERN.test(v)) return undefined
-  return 'Must be a https://<store>.lemonsqueezy.com/checkout/buy/… link'
-}
-
-function variantIdError(value: string): string | undefined {
-  const v = value.trim()
-  if (!v || LS_VARIANT_ID_PATTERN.test(v)) return undefined
-  return 'A Lemon Squeezy variant id is digits only'
-}
-
-/** Mirrors the server: an item is only sellable with BOTH halves. */
-function wiringHint(checkoutUrl: string, variantId: string): string | undefined {
-  const link = checkoutUrl.trim()
-  const variant = variantId.trim()
-  if (link && !variant) return 'A link without a variant id stays off sale — paid orders are matched on the variant.'
-  if (!link && variant) return 'A variant id without a link cannot be bought yet.'
-  return undefined
-}
-
-
-/** Shows the variant id, with the checkout link one click away. */
-function LemonSqueezyCell({ item }: { item: { checkoutUrl: string | null; lsVariantId: string | null } }) {
-  if (!item.checkoutUrl && !item.lsVariantId) return <span className="text-faint">Not attached</span>
-  return (
-    <div className="ls-cell">
-      <CopyValue value={item.lsVariantId} empty="No variant id" />
-      {item.checkoutUrl ? (
-        <a href={item.checkoutUrl} target="_blank" rel="noreferrer" className="text-muted ls-link">
-          Open checkout ↗
-        </a>
-      ) : (
-        <span className="text-faint ls-link">No checkout link</span>
-      )}
-    </div>
-  )
-}
 
 export function Billing() {
   const overview = useQuery((signal) => endpoints.billingOverview(signal))
@@ -103,7 +60,7 @@ export function Billing() {
     return (
       <>
         <p className="page-intro">
-          AI-dubbing plans and token packs (Lemon Squeezy), and real-time minute packs (Octo).
+          AI-dubbing plans and token packs, and real-time minute packs. Buyers pay through Octo Bank.
         </p>
         <MissingRouteNote
           what="admin billing"
@@ -121,18 +78,54 @@ export function Billing() {
 
   return (
     <>
-      <p className="page-intro">
-        Two products, two wallets that never pay for each other. <strong>AI dubbing</strong> is
-        paid in tokens through Lemon Squeezy plans and token packs. <strong>Real-time
-        dubbing</strong> is paid in minutes through Octo. Every number here comes from the API.
-      </p>
+      <PageHero
+        eyebrow="Money in"
+        title="What we sell"
+        sub={
+          <>
+            Two products, two wallets that never pay for each other. <strong>AI dubbing</strong> is
+            paid in tokens (plans and token packs), <strong>real-time dubbing</strong> in minutes.
+            You set the prices here; when someone buys, the API asks <strong>Octo Bank</strong> for
+            that amount and Octo runs the payment.
+          </>
+        }
+        actions={
+          <button className="btn" onClick={refetchAll}>
+            <IconRefresh />
+            Refresh all
+          </button>
+        }
+      />
+
+      <KpiRow>
+        <Kpi
+          tone="ink"
+          label="Plans on sale"
+          value={plans.data ? plans.data.filter((p) => p.active && planIsWired(p)).length : null}
+          hint={plans.data ? `of ${plans.data.filter((p) => p.sellable).length} paid plans` : 'Loading…'}
+        />
+        <Kpi
+          tone="lime"
+          label="Token packs on sale"
+          value={packs.data ? dubPacks.filter((p) => p.active && packIsWired(p)).length : null}
+          hint={`${dubPacks.length} AI-dubbing packs in total`}
+        />
+        <Kpi
+          tone="peri"
+          label="Minute packs on sale"
+          value={packs.data ? realtimePacks.filter((p) => p.active && packIsWired(p)).length : null}
+          hint={`${realtimePacks.length} real-time packs in total`}
+        />
+        <Kpi label="Payments" value="Octo Bank" hint="Octo creates and settles each payment" />
+      </KpiRow>
 
       <BillingStatus
         data={overview.data}
         loading={overview.initialLoading}
         error={overview.error}
         onRetry={overview.refetch}
-        realtimePacks={packs.data ? realtimePacks : null}
+        plans={plans.data ?? null}
+        packs={packs.data ?? null}
       />
 
       <PlansSection query={plans} />
@@ -154,7 +147,6 @@ function PlansSection({ query }: { query: ReturnType<typeof useQuery<BillingPlan
     <div className="section">
       <div className="section-head">
         <h2>AI dubbing · plans</h2>
-        <Badge>Lemon Squeezy</Badge>
         <div className="spacer" />
         <button className="btn btn-sm" onClick={query.refetch} disabled={query.loading}>
           <IconRefresh />
@@ -162,12 +154,10 @@ function PlansSection({ query }: { query: ReturnType<typeof useQuery<BillingPlan
         </button>
       </div>
 
-      <InfoNote title="Plans are fixed — you attach Lemon Squeezy products to them">
+      <InfoNote title="Plans are fixed — set their price and tokens here">
         Every plan grants AI-dubbing tokens only; real-time minutes are never part of a plan.
-        There is no endpoint to create or delete a plan. Make the product in the Lemon Squeezy
-        dashboard, then paste its share link <em>and</em> its variant id (Products → the product →
-        Variants) into the plan. Both are needed to put it on sale; clear the link to take it off
-        sale without deactivating it.
+        Plans cannot be created or deleted. When someone buys one, the API asks Octo for the price
+        set here. Untick Active to take a plan off sale.
       </InfoNote>
 
       {query.error && <ErrorState error={query.error} onRetry={query.refetch} />}
@@ -184,7 +174,6 @@ function PlansSection({ query }: { query: ReturnType<typeof useQuery<BillingPlan
                   <th>Price</th>
                   <th>Tokens</th>
                   <th>Grant</th>
-                  <th>Lemon Squeezy</th>
                   <th>Status</th>
                   <th />
                 </tr>
@@ -243,9 +232,6 @@ function PlanRow({
           )}
         </td>
         <td className="nowrap text-muted">every {plan.grantDays}d</td>
-        <td style={{ maxWidth: 240 }}>
-          {plan.sellable ? <LemonSqueezyCell item={plan} /> : <span className="text-faint">—</span>}
-        </td>
         <td>
           <PlanStatus plan={plan} />
         </td>
@@ -262,7 +248,7 @@ function PlanRow({
 
       {editing && (
         <tr className="row-editor">
-          <td colSpan={7}>
+          <td colSpan={6}>
             <PlanEditor plan={plan} onCancel={onClose} onSaved={onSaved} />
           </td>
         </tr>
@@ -274,7 +260,7 @@ function PlanRow({
 function PlanStatus({ plan }: { plan: BillingPlan }) {
   if (!plan.sellable) return <Badge>Not for sale</Badge>
   if (!plan.active) return <Badge>Inactive</Badge>
-  if (!plan.configured) return <Badge tone="amber">Cannot be bought</Badge>
+  if (!planIsWired(plan)) return <Badge tone="amber">Needs a price</Badge>
   return (
     <Badge tone="green">
       <span className="dot" />
@@ -301,11 +287,6 @@ function PlanEditor({
 }) {
   const { toast, toastError } = useToast()
 
-  const initialLink = plan.checkoutUrl ?? ''
-  const initialVariant = plan.lsVariantId ?? ''
-
-  const [checkoutUrl, setCheckoutUrl] = useState(initialLink)
-  const [variantId, setVariantId] = useState(initialVariant)
   const [priceCents, setPriceCents] = useState(String(plan.priceCents))
   const [creditsGranted, setCreditsGranted] = useState(String(plan.creditsGranted))
   const [grantDays, setGrantDays] = useState(String(plan.grantDays))
@@ -314,17 +295,10 @@ function PlanEditor({
 
   const update = useMutation((input: UpdatePlanInput) => endpoints.updatePlan(plan.id, input))
 
-  const linkError = checkoutUrlError(checkoutUrl)
-  const variantError = variantIdError(variantId)
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
 
-    if (linkError || variantError) return
-
     const patch: UpdatePlanInput = {}
-    if (checkoutUrl.trim() !== initialLink) patch.checkoutUrl = checkoutUrl.trim()
-    if (variantId.trim() !== initialVariant) patch.lsVariantId = variantId.trim()
     if (Number(priceCents) !== plan.priceCents) patch.priceCents = Number(priceCents)
     if (Number(creditsGranted) !== plan.creditsGranted) {
       patch.creditsGranted = Number(creditsGranted)
@@ -343,8 +317,8 @@ function PlanEditor({
     try {
       const saved = await update.mutate(patch)
       toast(
-        saved?.row?.configured && saved.row.active
-          ? `${plan.tier}/${plan.cycle} is attached and on sale`
+        saved?.row && saved.row.active && planIsWired(saved.row)
+          ? `${plan.tier}/${plan.cycle} is on sale`
           : `${plan.tier}/${plan.cycle} updated`,
       )
       if (saved?.warning) toast(saved.warning, 'info')
@@ -360,40 +334,9 @@ function PlanEditor({
 
   return (
     <form className="inline-editor" onSubmit={onSubmit}>
-      {plan.sellable ? (
-        <div className="inline-editor-main ls-fields">
-          <Field
-            label="Lemon Squeezy checkout link"
-            hint="The product's share link. Leave empty to take this plan off sale without deactivating it."
-            error={linkError}
-          >
-            <input
-              className="input"
-              value={checkoutUrl}
-              onChange={(e) => setCheckoutUrl(e.target.value)}
-              placeholder={CHECKOUT_PLACEHOLDER}
-              autoFocus
-            />
-          </Field>
-          <Field
-            label="Variant id"
-            hint={wiringHint(checkoutUrl, variantId) ?? 'Paid orders are matched on this.'}
-            error={variantError}
-          >
-            <input
-              className="input mono"
-              inputMode="numeric"
-              value={variantId}
-              onChange={(e) => setVariantId(e.target.value)}
-              placeholder="2203365"
-            />
-          </Field>
-        </div>
-      ) : (
+      {!plan.sellable && (
         <div className="inline-editor-main">
-          <InfoNote title="The FREE tier is never sold">
-            It takes no checkout link or variant id.
-          </InfoNote>
+          <InfoNote title="The FREE tier is never sold">Its price is not used.</InfoNote>
         </div>
       )}
 
@@ -455,7 +398,7 @@ function PlanEditor({
         <button
           className="btn btn-primary btn-sm"
           type="submit"
-          disabled={update.pending || !!linkError || !!variantError}
+          disabled={update.pending}
         >
           {update.pending && <span className="spinner" />}
           Save plan
@@ -487,7 +430,7 @@ const PACK_KIND: Record<
 > = {
   DUB: {
     title: 'AI dubbing · token packs',
-    provider: 'Lemon Squeezy',
+    provider: 'Octo',
     singular: 'token pack',
     unitHeader: 'Tokens',
     slugPlaceholder: 'pack_500',
@@ -541,7 +484,6 @@ function CreditPacksSection({
     <div className="section">
       <div className="section-head">
         <h2>{kind.title}</h2>
-        <Badge tone={realtime ? 'violet' : ''}>{kind.provider}</Badge>
         <div className="spacer" />
         <button className="btn btn-sm" onClick={query.refetch} disabled={query.loading}>
           <IconRefresh />
@@ -553,15 +495,14 @@ function CreditPacksSection({
         </button>
       </div>
 
-      {realtime && (
-        <InfoNote title="Minute packs sell through Octo’s hosted payment page">
-          Nothing to attach: at checkout the API calls Octo’s <code>prepare_payment</code> with
-          this pack’s price and currency and sends the buyer to the returned page (Uzcard, Humo,
-          Visa, Mastercard). Minutes are credited only after Octo reports the payment{' '}
-          <code>succeeded</code> at <code>/v1/octo/notify</code> and the API re-checks its status.
-          Minutes are stored as seconds and never pay for an AI dub.
-        </InfoNote>
-      )}
+      <InfoNote title="Nothing to attach — just a price">
+        When someone buys this pack, the API asks Octo for its price and Octo runs the payment
+        (Uzcard, Humo, Visa, Mastercard). {realtime ? 'Minutes' : 'Tokens'} are added once Octo
+        confirms it.{' '}
+        {realtime
+          ? 'Minutes are stored as seconds and never pay for an AI dub.'
+          : 'Tokens pay for AI dubs only, never for real-time.'}
+      </InfoNote>
 
       {query.error &&
         (isMissingRoute(query.error) ? (
@@ -574,7 +515,7 @@ function CreditPacksSection({
         <TableSkeleton rows={3} cols={6} />
       ) : (
         !query.error && (
-          <div className="table-wrap" style={realtime ? { marginTop: 12 } : undefined}>
+          <div className="table-wrap" style={{ marginTop: 12 }}>
             <table className="data">
               <thead>
                 <tr>
@@ -582,7 +523,6 @@ function CreditPacksSection({
                   <th>{kind.unitHeader}</th>
                   <th>Price</th>
                   <th>Order</th>
-                  <th>{kind.provider}</th>
                   <th>Status</th>
                   <th />
                 </tr>
@@ -603,13 +543,6 @@ function CreditPacksSection({
                       {formatCents(pack.priceCents, pack.currency || 'USD')}
                     </td>
                     <td className="text-muted">{pack.sortOrder}</td>
-                    <td style={{ maxWidth: 220 }}>
-                      {realtime ? (
-                        <span className="text-muted">Checkout per payment</span>
-                      ) : (
-                        <LemonSqueezyCell item={pack} />
-                      )}
-                    </td>
                     <td>
                       {!pack.active ? (
                         <Badge>Inactive</Badge>
@@ -685,9 +618,8 @@ function CreditPacksSection({
               {realtime ? formatRealtime(deleting.credits) : formatTokens(deleting.credits)} for{' '}
               {formatCents(deleting.priceCents)}) will be permanently deleted.
               <p style={{ marginTop: 10 }}>
-                Deleting a pack takes its {realtime ? 'slug' : 'Lemon Squeezy variant id'} with it.
-                A payment still in flight for it will then have nothing to match and will
-                not be credited — the customer is charged for nothing. Setting the pack inactive
+                A payment still in flight for it will then have nothing to match and will not be
+                credited — the customer is charged for nothing. Setting the pack inactive
                 instead retires it safely.
               </p>
             </>
@@ -714,9 +646,6 @@ function CreditPackModal({
   const realtime = wallet === 'REALTIME'
   const kind = PACK_KIND[wallet]
 
-  const initialLink = pack?.checkoutUrl ?? ''
-  const initialVariant = pack?.lsVariantId ?? ''
-
   const [slug, setSlug] = useState(pack?.slug ?? '')
   // A real-time pack is edited in minutes; the API stores seconds.
   const [amount, setAmount] = useState(
@@ -726,8 +655,6 @@ function CreditPackModal({
   const [currency, setCurrency] = useState((pack?.currency ?? (realtime ? 'uzs' : 'usd')).toUpperCase())
   const [popular, setPopular] = useState(pack?.popular ?? false)
   const [sortOrder, setSortOrder] = useState(String(pack?.sortOrder ?? 0))
-  const [checkoutUrl, setCheckoutUrl] = useState(initialLink)
-  const [variantId, setVariantId] = useState(initialVariant)
   const [active, setActive] = useState(pack?.active ?? true)
 
   const save = useMutation(
@@ -738,10 +665,8 @@ function CreditPackModal({
   )
 
   const slugInvalid = !isEdit && slug.length > 0 && !SLUG_PATTERN.test(slug)
-  const linkError = realtime ? undefined : checkoutUrlError(checkoutUrl)
-  const variantError = realtime ? undefined : variantIdError(variantId)
   const currencyError =
-    realtime && !OCTO_CURRENCIES.includes(currency.trim().toUpperCase())
+    !OCTO_CURRENCIES.includes(currency.trim().toUpperCase())
       ? 'Octo charges in UZS or USD only.'
       : undefined
   // Real-time packs must be a whole number of minutes — the API rejects a
@@ -749,7 +674,7 @@ function CreditPackModal({
   const amountNumber = Number(amount)
   const amountInvalid =
     amount !== '' && (!Number.isInteger(amountNumber) || amountNumber < 1)
-  const blocked = slugInvalid || amountInvalid || !!linkError || !!variantError || !!currencyError
+  const blocked = slugInvalid || amountInvalid || !!currencyError
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -767,13 +692,7 @@ function CreditPackModal({
     try {
       let warning: string | null | undefined
       if (isEdit) {
-        // Only send provider fields when they actually changed, so saving an
-        // unrelated field can't detach the product.
         const patch: UpdateCreditPackInput = { ...base }
-        if (!realtime) {
-          if (checkoutUrl.trim() !== initialLink) patch.checkoutUrl = checkoutUrl.trim()
-          if (variantId.trim() !== initialVariant) patch.lsVariantId = variantId.trim()
-        }
         warning = (await save.mutate(patch))?.warning
         toast(`Updated pack ${pack.slug}`)
       } else {
@@ -781,10 +700,6 @@ function CreditPackModal({
           ...base,
           slug: slug.trim(),
           wallet,
-        }
-        if (!realtime) {
-          if (checkoutUrl.trim()) input.checkoutUrl = checkoutUrl.trim()
-          if (variantId.trim()) input.lsVariantId = variantId.trim()
         }
         warning = (await save.mutate(input))?.warning
         toast(`Created pack ${slug.trim()}`)
@@ -803,8 +718,8 @@ function CreditPackModal({
         isEdit
           ? 'The slug is permanent and cannot be changed.'
           : realtime
-            ? 'A one-time purchase of real-time dubbing minutes, sold through Octo.'
-            : 'A one-time purchase of AI-dubbing tokens, sold through Lemon Squeezy.'
+            ? 'A one-time purchase of real-time dubbing minutes, paid through Octo.'
+            : 'A one-time purchase of AI-dubbing tokens, paid through Octo.'
       }
       onClose={onClose}
       footer={
@@ -829,7 +744,7 @@ function CreditPackModal({
           label="Slug"
           hint={
             isEdit
-              ? 'Permanent — it travels in the checkout custom data and the payment history.'
+              ? 'Permanent — it travels with the order and the payment history.'
               : realtime
                 ? 'The site and extension ask for realtime_10, realtime_30 and realtime_60. This cannot be changed later.'
                 : 'Lowercase letters, digits, underscore and hyphen. 3–60 characters. This cannot be changed later.'
@@ -869,7 +784,7 @@ function CreditPackModal({
             />
           </Field>
           <Field
-            label={realtime ? 'Price (minor units: tiyin / cents)' : 'Price (cents)'}
+            label="Price (minor units: tiyin / cents)"
             hint={formatCents(Number(priceCents), OCTO_CURRENCIES.includes(currency.trim().toUpperCase()) ? currency.trim() : 'USD')}
           >
             <input
@@ -898,44 +813,6 @@ function CreditPackModal({
             />
           </Field>
         </div>
-
-        {realtime ? null : (
-          <>
-            <Field
-              label="Lemon Squeezy checkout link"
-              hint={
-                isEdit
-                  ? "The product's share link. Leave empty to take the pack off sale."
-                  : "The product's share link. Leave empty to create the pack unattached."
-              }
-              error={linkError}
-            >
-              <input
-                className="input"
-                value={checkoutUrl}
-                onChange={(e) => setCheckoutUrl(e.target.value)}
-                placeholder={CHECKOUT_PLACEHOLDER}
-              />
-            </Field>
-
-            <Field
-              label="Variant id"
-              hint={
-                wiringHint(checkoutUrl, variantId) ??
-                'Products → the product → Variants in the LS dashboard. Paid orders are matched on it.'
-              }
-              error={variantError}
-            >
-              <input
-                className="input mono"
-                inputMode="numeric"
-                value={variantId}
-                onChange={(e) => setVariantId(e.target.value)}
-                placeholder="2203420"
-              />
-            </Field>
-          </>
-        )}
 
         <div className="check-row">
           <label className="check">

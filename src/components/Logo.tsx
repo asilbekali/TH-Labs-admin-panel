@@ -1,11 +1,17 @@
 /**
- * The TH-Labs mark, from public/. The artwork is black on transparent, so
- * `--logo-filter` inverts it on dark surfaces — one asset for both themes.
+ * The TH-Labs mark as a shape (same geometry as the Business panel's
+ * LogoMark). It takes the current text colour, so it is white on the ink
+ * sidebar and ink on a light card, with no image or filter.
  */
+const LOGO_PATH =
+  'M31.82,3.15 H68.18 A28.82,28.82 0 0 1 97,31.97 V96.85 H31.82 A28.82,28.82 0 0 1 3,68.03 V31.97 A28.82,28.82 0 0 1 31.82,3.15 Z M31.89,21.64 L44.43,28.87 L29.41,54.89 L16.84,47.66 Z M68.53,32.35 L75.8,44.96 L36.63,67.59 L29.41,54.89 Z M36.74,67.87 L97,67.87 L97,82.29 L36.74,82.29 Z'
+
 export function BrandMark({ className = '' }: { className?: string }) {
   return (
     <div className={`brand-mark ${className}`.trim()}>
-      <img src="/logo-transparent.png" alt="TH-Labs" draggable={false} />
+      <svg viewBox="0 0 100 100" role="img" aria-label="TH-Labs">
+        <path fillRule="evenodd" fill="currentColor" d={LOGO_PATH} />
+      </svg>
     </div>
   )
 }

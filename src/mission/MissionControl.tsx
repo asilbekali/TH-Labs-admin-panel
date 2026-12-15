@@ -1,15 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { MotionConfig } from 'framer-motion'
-import { ArrowLeft, Maximize, Volume2, VolumeX } from 'lucide-react'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import { ArrowLeft, Lightbulb, Maximize, Target, Volume2, VolumeX } from 'lucide-react'
 import { isMissingRoute } from '../lib/api'
-import { BUILDINGS, CHEER_STEP_CENTS } from './config'
+import { CHEER_STEP_CENTS } from './config'
 import { useIdle, useLiveSnapshot, useNow } from './hooks'
-import { busiestPage, eventLine, formatMoney } from './snapshot'
+import { eventLine, formatMoney } from './snapshot'
+import { insightsFor } from './insights'
 import { playMilestone, playPurchase, unlockSound } from './sound'
 import { City } from './components/City'
 import { ActivityFeed, FeatureUse, KpiRow, MilestoneToast, PurchaseToast, Terminal, type PurchaseToastData } from './components/Panels'
 import { RevenueCard } from './components/RevenueCard'
+import { GoalEditor } from './components/GoalEditor'
+import { useGoals } from './goals'
 import { TopBar } from './components/TopBar'
 import './mission.css'
 
@@ -18,6 +21,8 @@ const STAGE_H = 1080
 const TOAST_MS = 4_000
 const MILESTONE_MS = 9_000
 const ACTIVE_MS = 4_000
+const POLL_MS = 5_000
+const INSIGHT_MS = 7_000
 
 /**
  * Mission Control — the office TV. A fixed 1920×1080 stage scaled to fit
@@ -39,6 +44,21 @@ export function MissionControl() {
   useEffect(() => {
     soundRef.current = sound
   })
+
+  /* ---- keyboard: S sound, F full screen ---- */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      // Typing in the goal editor is not a shortcut.
+      if ((e.target as HTMLElement | null)?.closest('input, select, textarea')) return
+      const k = e.key.toLowerCase()
+      if (k === 'g') setGoalEdit((v) => v ?? {})
+      if (k === 's') setSound((on) => !on && unlockSound())
+      if (k === 'f') toggleFullscreen()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   /* ---- purchases: one card at a time, a ring for each ---- */
   const [queue, setQueue] = useState<PurchaseToastData[]>([])
@@ -111,8 +131,20 @@ export function MissionControl() {
       .slice(-12)
   }, [s, live.events])
 
-  const busiest = busiestPage(s)
   const offline = !!live.error && !live.demo
+
+  /* ---- team goals: admins set them here ---- */
+  const goals = useGoals()
+  const [goalEdit, setGoalEdit] = useState<{ next?: { id: string; target: number } } | null>(null)
+
+  /* ---- one plain-English sentence at a time about what the numbers mean ---- */
+  const insights = useMemo(() => insightsFor(s), [s])
+  const [insightAt, setInsightAt] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setInsightAt((i) => i + 1), INSIGHT_MS)
+    return () => clearInterval(t)
+  }, [])
+  const insight = insights.length ? insights[insightAt % insights.length] : null
 
   return (
     <MotionConfig reducedMotion="user">
@@ -123,20 +155,32 @@ export function MissionControl() {
         >
           <div className="mc-glow" />
 
-          <TopBar now={now} offline={offline} />
+          <TopBar now={now} offline={offline} updatedAt={live.updatedAt} pollMs={POLL_MS} s={s} />
 
           <main className="mc-main">
-            <RevenueCard s={s} />
+            <RevenueCard s={s} onEditGoals={(next) => setGoalEdit({ next })} />
 
             <section className="mc-card mc-city-card">
               <div className="mc-section-head">
-                <span className="mc-eyebrow">03 / TH-Labs city · Where users are now</span>
-                {busiest && (
-                  <span className="mc-eyebrow">
-                    Busiest {s?.pageVisitsAreLive ? 'now' : 'today'}:{' '}
-                    <span className="mc-ink">{BUILDINGS.find((b) => b.id === busiest)!.name}</span>
-                  </span>
-                )}
+                <span className="mc-eyebrow mc-nowrap">03 · Live map</span>
+              {/* A rotating, plain-English reading of the numbers. */}
+              <div className="mc-insight">
+                <Lightbulb size={18} strokeWidth={2} className="mc-insight-icon" />
+                <AnimatePresence mode="wait">
+                  {insight && (
+                    <motion.span
+                      key={insight}
+                      className="mc-insight-text"
+                      initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+                      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                      exit={{ opacity: 0, y: -10, filter: 'blur(4px)' }}
+                      transition={{ duration: 0.45 }}
+                    >
+                      {insight}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </div>
               </div>
               <City s={s} activeIds={activeIds} />
               <FeatureUse s={s} />
@@ -163,6 +207,8 @@ export function MissionControl() {
           {live.demo && <div className="mc-demo">Demo data</div>}
         </div>
 
+        {goalEdit && <GoalEditor goals={goals} focus={goalEdit.next} onClose={() => setGoalEdit(null)} />}
+
         <div className={`mc-controls${idle ? ' hidden' : ''}`}>
           <button
             type="button"
@@ -171,17 +217,15 @@ export function MissionControl() {
           >
             {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
             {sound ? 'Sound on' : 'Turn sound on'}
+            <kbd className="mc-kbd">S</kbd>
           </button>
-          <button
-            type="button"
-            className="mc-btn"
-            onClick={() =>
-              document.fullscreenElement
-                ? void document.exitFullscreen()
-                : void document.documentElement.requestFullscreen?.()
-            }
-          >
+          <button type="button" className="mc-btn" onClick={() => setGoalEdit({})}>
+            <Target size={16} /> Goals
+            <kbd className="mc-kbd">G</kbd>
+          </button>
+          <button type="button" className="mc-btn" onClick={toggleFullscreen}>
             <Maximize size={16} /> Full screen
+            <kbd className="mc-kbd">F</kbd>
           </button>
           <Link to="/" className="mc-btn">
             <ArrowLeft size={16} /> Back to panel
@@ -190,6 +234,11 @@ export function MissionControl() {
       </div>
     </MotionConfig>
   )
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else void document.documentElement.requestFullscreen?.()
 }
 
 /** Largest scale at which the stage fits the window, letterboxed on black. */

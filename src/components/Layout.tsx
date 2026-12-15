@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
+import { useTheme } from '../lib/theme'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { endpoints, isMissingRoute } from '../lib/api'
@@ -7,6 +9,8 @@ import { useFeedbackInbox } from '../lib/feedbackInbox'
 import { initialsOf } from '../lib/format'
 import { Badge } from './ui'
 import { BrandMark } from './Logo'
+import { CommandPalette } from './CommandPalette'
+import { PALETTE_KEY, type Command } from '../lib/commands'
 import {
   IconActivity,
   IconBuilding,
@@ -23,6 +27,7 @@ import {
   IconMessage,
   IconMoon,
   IconPulse,
+  IconSearch,
   IconShield,
   IconSun,
   IconUsers,
@@ -64,43 +69,99 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
 
 const ALL_ITEMS = NAV.flatMap((group) => group.items)
 
-function useTheme() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(
-    () => (localStorage.getItem('th-admin-theme') as 'dark' | 'light') || 'dark',
-  )
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem('th-admin-theme', theme)
-  }, [theme])
-
-  return { theme, toggle: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) }
+/** Extra words the ⌘K palette matches, so "money" finds Billing. */
+const KEYWORDS: Record<string, string> = {
+  '/': 'home overview stats',
+  '/city': 'tv live map office',
+  '/users': 'people accounts customers',
+  '/feedback': 'inbox messages bugs',
+  '/mail': 'email send newsletter',
+  '/community': 'waitlist landing signups',
+  '/companies': 'b2b business clients',
+  '/billing': 'money payments plans revenue',
+  '/promo-codes': 'discount coupon',
+  '/activity': 'log audit events',
+  '/admins': 'staff roles',
+  '/games': 'fun break',
 }
 
 export function Layout() {
   const { user, logout, isSuperAdmin } = useAuth()
-  const { theme, toggle } = useTheme()
+  const [theme, toggle] = useTheme()
+  const onTheme = (e?: MouseEvent<HTMLButtonElement>) => {
+    // Grow the new theme from the pointer, or the button's centre for keys.
+    if (!e) return toggle()
+    const r = e.currentTarget.getBoundingClientRect()
+    const fromPointer = e.detail > 0 && (e.clientX !== 0 || e.clientY !== 0)
+    toggle(fromPointer ? { x: e.clientX, y: e.clientY } : { x: r.left + r.width / 2, y: r.top + r.height / 2 })
+  }
   const location = useLocation()
   const [navOpen, setNavOpen] = useState(false)
+  const [palette, setPalette] = useState(false)
+
+  // ⌘K / Ctrl+K from anywhere in the panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPalette((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Cheap to rebuild, so no memo: it always sees the current theme.
+  const commands: Command[] = [
+    ...NAV.flatMap((g) =>
+      g.items.map((i) => ({
+        id: i.to,
+        label: i.label,
+        group: g.label === 'Manage' ? 'Go to' : g.label,
+        icon: i.icon,
+        to: i.to,
+        keywords: KEYWORDS[i.to],
+      })),
+    ),
+    {
+      id: 'city-demo',
+      label: 'Mission control with demo data',
+      group: 'Actions',
+      icon: IconGlobe,
+      to: '/city?demo=1',
+      keywords: 'tv pitch fake',
+    },
+    {
+      id: 'theme',
+      label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme',
+      group: 'Actions',
+      icon: theme === 'dark' ? IconSun : IconMoon,
+      run: () => toggle(),
+      keywords: 'dark light mode colour color',
+    },
+    { id: 'logout', label: 'Sign out', group: 'Actions', icon: IconLogout, run: () => void logout(), keywords: 'log out exit' },
+  ]
 
   const current = ALL_ITEMS.find((i) =>
     i.end ? location.pathname === i.to : location.pathname.startsWith(i.to),
   )
 
+  const ThemeIcon = theme === 'dark' ? IconSun : IconMoon
+
   return (
+    <MotionConfig reducedMotion="user">
     <div className="shell">
       {navOpen && <div className="scrim" onClick={() => setNavOpen(false)} />}
 
+      {/* A floating ink panel, 12px off the window edges (Business look). */}
       <aside className={`sidebar${navOpen ? ' open' : ''}`}>
         <div className="brand">
           <BrandMark />
-          <div>
-            <div className="brand-name">TH-Labs Studio</div>
-            <div className="brand-sub">Admin panel</div>
-          </div>
+          <span className="brand-name">TH-Labs</span>
+          <span className="brand-chip">{isSuperAdmin ? 'Superadmin' : 'Admin'}</span>
         </div>
 
-        <nav className="nav">
+        <nav className="nav" aria-label="Main">
           {NAV.map((group) => (
             <div key={group.label} className="nav-group">
               <div className="nav-label">{group.label}</div>
@@ -119,10 +180,22 @@ export function Layout() {
                     // than reacting to the route change after the fact.
                     onClick={() => setNavOpen(false)}
                   >
-                    <Icon />
-                    {label}
-                    {badge === 'feedback' && <UntriagedCount />}
-                    {locked && <IconLock className="nav-lock" />}
+                    {({ isActive }) => (
+                      <>
+                        {/* One white pill that springs from page to page. */}
+                        {isActive && (
+                          <motion.span
+                            layoutId="nav-active"
+                            className="nav-pill"
+                            transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                          />
+                        )}
+                        <Icon />
+                        <span className="nav-text">{label}</span>
+                        {badge === 'feedback' && <UntriagedCount />}
+                        {locked && <IconLock className="nav-lock" />}
+                      </>
+                    )}
                   </NavLink>
                 )
               })}
@@ -131,18 +204,18 @@ export function Layout() {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="user-chip" style={{ cursor: 'default' }}>
+          <div className="user-card">
             <div className="avatar">{initialsOf(user?.name, user?.email)}</div>
             <div className="user-chip-meta">
               <div className="user-chip-name">{user?.name || user?.email}</div>
-              <div className={`role-pill ${isSuperAdmin ? 'super' : ''}`}>
-                {isSuperAdmin ? 'Super admin · full access' : 'Admin · limited access'}
+              <div className="user-chip-role">
+                {isSuperAdmin ? 'Full access' : 'Limited access'}
               </div>
             </div>
           </div>
-          <button className="btn btn-ghost btn-block btn-sm" onClick={() => void logout()}>
+          <button type="button" className="nav-item nav-out" onClick={() => void logout()}>
             <IconLogout />
-            Sign out
+            <span className="nav-text">Sign out</span>
           </button>
         </div>
       </aside>
@@ -152,29 +225,55 @@ export function Layout() {
           <button
             className="btn btn-icon sidebar-toggle"
             onClick={() => setNavOpen((v) => !v)}
-            aria-label="Toggle navigation"
+            aria-label="Open menu"
           >
             <IconMenu />
           </button>
-          <h1>{current?.label ?? 'Admin'}</h1>
+          <h1 key={current?.label} className="topbar-title">
+            {current?.label ?? 'Admin'}
+          </h1>
           <div className="topbar-actions">
+            <button type="button" className="search-pill" onClick={() => setPalette(true)}>
+              <IconSearch />
+              <span>Jump to…</span>
+              <kbd>{PALETTE_KEY}</kbd>
+            </button>
             <HealthBadge />
-            <button
-              className="btn btn-icon"
-              onClick={toggle}
+            <motion.button
+              type="button"
+              className="theme-toggle"
+              onClick={onTheme}
+              whileTap={{ scale: 0.9 }}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
             >
-              {theme === 'dark' ? <IconSun /> : <IconMoon />}
-            </button>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={theme}
+                  className="theme-toggle-icon"
+                  initial={{ rotate: -90, scale: 0.3, opacity: 0, y: 8 }}
+                  animate={{ rotate: 0, scale: 1, opacity: 1, y: 0 }}
+                  exit={{ rotate: 90, scale: 0.3, opacity: 0, y: -8 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+                >
+                  <ThemeIcon />
+                </motion.span>
+              </AnimatePresence>
+            </motion.button>
           </div>
         </header>
 
         <main className="page">
-          <Outlet />
+          {/* Keyed by path: every page fades in and rises 8px, its sections staggered. */}
+          <div className="page-enter" key={location.pathname}>
+            <Outlet />
+          </div>
         </main>
       </div>
+
+      {palette && <CommandPalette onClose={() => setPalette(false)} commands={commands} />}
     </div>
+    </MotionConfig>
   )
 }
 

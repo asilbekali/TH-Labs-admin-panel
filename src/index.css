@@ -7,103 +7,125 @@
  * off-whites, the same blue, the same Outfit / Inter / JetBrains Mono trio —
  * so moving between the site and the panel does not feel like two products.
  */
-:root {
-  --bg: #0a0a0c;
-  --bg-elevated: #0f0f12;
-  --surface: #141418;
-  --surface-hover: #1c1c22;
-  --border: #26262e;
-  --border-strong: #3a3a45;
-
-  --text: #f4f4f6;
-  --text-muted: #a3a3ae;
-  --text-faint: #71717f;
-
-  --accent: #60a5fa;
-  --accent-hover: #93c5fd;
-  --accent-soft: rgba(96, 165, 250, 0.14);
-  /* Text that sits on a solid accent fill. */
-  --on-accent: #0a0a0c;
-
-  --success: #4ade80;
-  --success-soft: rgba(34, 197, 94, 0.14);
-  --warning: #fbbf24;
-  --warning-soft: rgba(245, 158, 11, 0.14);
-  --danger: #fb7185;
-  --danger-hover: #fda4af;
-  --danger-soft: rgba(244, 63, 94, 0.14);
-  --violet: #a78bfa;
-  --violet-soft: rgba(167, 139, 250, 0.14);
-  --teal: #2dd4bf;
-  --orange: #fb923c;
-
-  --mesh: radial-gradient(48% 58% at 12% 18%, rgba(20, 184, 166, 0.22), transparent 62%),
-    radial-gradient(44% 52% at 88% 12%, rgba(56, 189, 248, 0.18), transparent 62%),
-    radial-gradient(52% 48% at 72% 86%, rgba(236, 72, 153, 0.16), transparent 64%),
-    radial-gradient(40% 44% at 26% 92%, rgba(249, 115, 22, 0.14), transparent 62%);
-
-  --radius-sm: 8px;
-  --radius: 10px;
-  --radius-lg: 14px;
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
-
-  --sidebar-w: 248px;
-  --topbar-h: 60px;
-
-  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Outfit', var(--font);
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-  /* The logo is black artwork; flip it to white on dark surfaces. */
-  --logo-filter: invert(1);
-
-  color-scheme: dark;
-}
-
+:root,
 :root[data-theme='light'] {
-  --bg: #ffffff;
-  --bg-elevated: #f7f7f5;
+  /* Business look (th-labs-b-admin, "app surface"): a cool grey page, white
+     cards with a very soft shadow, an ink sidebar, and lime / periwinkle /
+     mint accents. Indigo is the brand tone for links and highlights. */
+  --brand: #4353e0;
+  --ink: #0f0f12;
+  --ink-2: #1c1c22;
+  --lime: #ddf47e;
+  --lime-ink: #1a1a1a;
+  --peri: #8b97f0;
+  --peri-soft: #dde1fb;
+  --mint: #a8dcc8;
+  --mint-ink: #111113;
+  --field: #f3f4f7;
+  --btn: #0f0f12;
+  --on-btn: #ffffff;
+  --card-border: transparent;
+  --shadow-app: 0 10px 30px -15px rgba(20, 25, 60, 0.12);
+  --shadow-row: 0 8px 24px -14px rgba(20, 25, 60, 0.35);
+  --focus: #8b97f0;
+
+  --bg: #f1f2f5;
+  --bg-elevated: #f3f4f7;
   --surface: #ffffff;
-  --surface-hover: #efefec;
-  --border: #e6e6e1;
-  --border-strong: #d4d4ce;
+  --surface-hover: #f3f4f7;
+  --border: #e6e7eb;
+  --border-strong: #d5d8df;
 
-  --text: #0b0b0c;
-  --text-muted: #5f6066;
-  --text-faint: #9a9ba1;
+  --text: #111113;
+  --text-muted: #646a77;
+  --text-faint: #8a8f9c;
 
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #eef4ff;
+  --accent: #4353e0;
+  --accent-hover: #3746c9;
+  --accent-soft: #e8eafb;
   --on-accent: #ffffff;
 
-  --success: #15803d;
-  --success-soft: #ecfdf3;
-  --warning: #b45309;
-  --warning-soft: #fffbeb;
-  --danger: #be123c;
-  --danger-hover: #9f1239;
-  --danger-soft: #fff1f2;
-  --violet: #6d28d9;
-  --violet-soft: #f5f3ff;
+  --success: #137a3a;
+  --success-soft: #def3e8;
+  --warning: #8a5a00;
+  --warning-soft: #fdf1dc;
+  --danger: #c4262b;
+  --danger-hover: #a81f24;
+  --danger-soft: #fdecec;
+  --violet: #4353e0;
+  --violet-soft: #dde1fb;
   --teal: #0f766e;
   --orange: #c2410c;
 
-  --mesh: radial-gradient(48% 58% at 12% 18%, rgba(94, 234, 212, 0.34), transparent 62%),
-    radial-gradient(44% 52% at 88% 12%, rgba(125, 211, 252, 0.3), transparent 62%),
-    radial-gradient(52% 48% at 72% 86%, rgba(244, 114, 182, 0.2), transparent 64%),
-    radial-gradient(40% 44% at 26% 92%, rgba(253, 186, 116, 0.22), transparent 62%);
+  --mesh: radial-gradient(1100px 520px at 85% -12%, rgba(67, 83, 224, 0.07), transparent 62%);
 
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --shadow: 0 8px 24px rgba(16, 24, 40, 0.08);
-  --shadow-lg: 0 24px 60px rgba(16, 24, 40, 0.16);
+  --radius-sm: 12px;
+  --radius: 16px;
+  --radius-lg: 28px;
 
-  --logo-filter: none;
+  --shadow-sm: var(--shadow-app);
+  --shadow: 0 12px 32px -14px rgba(20, 25, 60, 0.22);
+  --shadow-lg: 0 24px 60px -20px rgba(20, 25, 60, 0.28);
+
+  --sidebar-w: 280px;
+  --topbar-h: 80px;
+
+  /* Apple devices get San Francisco; everyone else Plus Jakarta Sans. */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --logo-filter: invert(1);
 
   color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --peri-soft: #2a2e4d;
+  --field: #1e1e25;
+  /* An ink button would vanish on dark cards, so the primary button inverts. */
+  --btn: #f4f4f5;
+  --on-btn: #0f0f12;
+  --card-border: #26262e;
+  --shadow-app: none;
+  --shadow-row: none;
+
+  --bg: #0b0b0e;
+  --bg-elevated: #1e1e25;
+  --surface: #16161b;
+  --surface-hover: #1e1e25;
+  --border: #26262e;
+  --border-strong: #34343e;
+
+  --text: #f4f4f5;
+  --text-muted: #9a9aa5;
+  --text-faint: #6f6f7b;
+
+  /* Indigo text is 2.9:1 on dark cards, so accent text turns periwinkle. */
+  --accent: #8b97f0;
+  --accent-hover: #a7b0f5;
+  --accent-soft: #232744;
+  --on-accent: #0f0f12;
+
+  --success: #4cd494;
+  --success-soft: #11261c;
+  --warning: #f0c060;
+  --warning-soft: #2c2310;
+  --danger: #ff7a7e;
+  --danger-hover: #ff9a9d;
+  --danger-soft: #3a1618;
+  --violet: #8b97f0;
+  --violet-soft: #2a2e4d;
+  --teal: #2dd4bf;
+  --orange: #fb923c;
+
+  --mesh: radial-gradient(1100px 520px at 85% -12%, rgba(139, 151, 240, 0.1), transparent 62%);
+
+  --shadow-sm: none;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
+
+  color-scheme: dark;
 }
 
 * {

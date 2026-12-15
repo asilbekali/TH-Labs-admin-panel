@@ -9,9 +9,9 @@ import { setAccessToken } from '../lib/api'
  * shapes, so a screen that throws on a field it did not expect fails here
  * rather than in front of an admin.
  *
- * The billing assertions are the point of the file: a missing Lemon Squeezy
- * API key means no purchase can ever be credited, and that has to be the
- * loudest thing on the page rather than a field in a table.
+ * The billing assertions are the point of the file: every purchase goes
+ * through Octo, so what admins control is the price — anything active without
+ * a price Octo can charge has to be called out, not hidden in a table.
  */
 
 const SUPERADMIN = {
@@ -23,8 +23,8 @@ const SUPERADMIN = {
 }
 
 const OVERVIEW = {
-  provider: 'lemonsqueezy',
-  canGrantCredits: false,
+  provider: 'octo',
+  canGrantCredits: true,
   successUrl: 'https://th-labs.uz/plans/success',
   webhook: { required: false, note: 'No webhook is needed.' },
   plans: { total: 7, sellable: 6, unconfigured: ['PRO/MONTHLY'] },
@@ -38,7 +38,7 @@ const PLANS = [
     id: 'plan_pro_monthly',
     tier: 'PRO',
     cycle: 'MONTHLY',
-    priceCents: 1900,
+    priceCents: 0,
     creditsGranted: 1200,
     grantDays: 30,
     grantsPerPeriod: 1,
@@ -67,9 +67,9 @@ const PACKS = [
     configured: true,
   },
   {
-    // A real-time pack: credits are SECONDS and Octo sells it. `configured`
-    // is false on purpose — an API build that only checks the Lemon Squeezy
-    // fields says so, and the panel must still call a priced pack sellable.
+    // A real-time pack: credits are SECONDS. `configured` is false on purpose —
+    // an API build that still checks Lemon Squeezy fields says so, and the
+    // panel must still call a priced pack sellable, since Octo prices it.
     id: 'pack_rt10',
     slug: 'realtime_10',
     credits: 600,
@@ -282,35 +282,23 @@ async function open(path: string) {
 }
 
 describe('billing screen', () => {
-  it('makes a missing Lemon Squeezy API key the loudest thing on the page', async () => {
+  it('says payments go through Octo and never asks for Lemon Squeezy wiring', async () => {
     await open('/billing')
 
-    await waitFor(() => {
-      expect(screen.getByText(/AI-dubbing purchases cannot grant tokens/i)).toBeTruthy()
-    })
-
-    // It says what to do next, not just that something is wrong. Named in
-    // both the banner and the status row, hence getAllByText.
-    expect(screen.getAllByText(/LEMONSQUEEZY_API_KEY/).length).toBeGreaterThan(0)
-    // And it is rendered with the critical treatment, not a generic warning.
-    expect(document.querySelector('.alert.critical')).toBeTruthy()
+    await waitFor(() => expect(screen.getByText('Payments go through Octo Bank')).toBeTruthy())
+    expect(screen.queryByText(/Lemon Squeezy/i)).toBeNull()
+    expect(screen.queryByText(/LEMONSQUEEZY_API_KEY/)).toBeNull()
   })
 
-  it('shows the success URL and lists what cannot be bought', async () => {
+  it('calls out an active plan that has no price', async () => {
     await open('/billing')
 
-    await waitFor(() =>
-      expect(screen.getAllByText('https://th-labs.uz/plans/success').length).toBeGreaterThan(0),
-    )
-    // The attached pack shows its variant id.
-    await waitFor(() => expect(screen.getByText('2203420')).toBeTruthy())
-    // Each unconfigured item is named in the status list, and packs again in
-    // their own table.
+    await waitFor(() => expect(screen.getByText('1 plan(s) need a price')).toBeTruthy())
     expect(screen.getAllByText(/PRO\/MONTHLY/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/pack_240/).length).toBeGreaterThan(0)
+    expect(screen.getByText('Needs a price')).toBeTruthy()
   })
 
-  it('splits packs by wallet and shows Octo minute packs as on sale', async () => {
+  it('splits packs by wallet and shows priced packs as on sale', async () => {
     await open('/billing')
 
     await waitFor(() =>
@@ -318,32 +306,26 @@ describe('billing screen', () => {
     )
     expect(screen.getByText('AI dubbing · token packs')).toBeTruthy()
 
-    // Each slug lands in its own wallet's table.
+    // Each slug lands in its own wallet's table, and a priced pack is on sale
+    // even though the API's own `configured` says otherwise.
     const rtRow = screen.getByText('realtime_10').closest('tr')!
     expect(within(rtRow).getByText('On sale')).toBeTruthy()
     const dubRow = screen.getByText('pack_240', { selector: '.mono' }).closest('tr')!
+    expect(within(dubRow).getByText('On sale')).toBeTruthy()
     expect(dubRow.closest('.section')!.textContent).toContain('token packs')
 
-    // The health card reports Octo from the pack list.
-    expect(screen.getByText('Real-time minutes are on sale through Octo')).toBeTruthy()
+    expect(screen.getByText('Real-time minutes are on sale')).toBeTruthy()
   })
 
-  it('renders an unconfigured plan as unbuyable and opens its editor', async () => {
+  it('edits a plan by price and tokens only', async () => {
     await open('/billing')
 
-    await waitFor(() => expect(screen.getByText('Cannot be bought')).toBeTruthy())
-
+    await waitFor(() => expect(screen.getByTitle('Edit plan')).toBeTruthy())
     fireEvent.click(screen.getByTitle('Edit plan'))
 
-    // Lemon Squeezy needs both halves: the share link and the variant id.
-    expect(screen.getByText('Lemon Squeezy checkout link')).toBeTruthy()
-    expect(screen.getByText('Variant id')).toBeTruthy()
-
-    // A non-LS link is caught before it reaches the API.
-    fireEvent.change(screen.getByPlaceholderText(/lemonsqueezy\.com/), {
-      target: { value: 'https://checkout.dodopayments.com/buy/pdt_1' },
-    })
-    expect(screen.getByText(/Must be a https:\/\/<store>\.lemonsqueezy\.com/)).toBeTruthy()
+    expect(screen.getByText('Price (cents)')).toBeTruthy()
+    expect(screen.getByText('Tokens granted')).toBeTruthy()
+    expect(screen.queryByText(/checkout link|Variant id/i)).toBeNull()
   })
 })
 
@@ -384,12 +366,12 @@ describe('community', () => {
 })
 
 describe('dashboard', () => {
-  it('leads with billing health and shows recent activity', async () => {
+  it('leads with the system check and shows recent activity', async () => {
     await open('/')
 
-    await waitFor(() => {
-      expect(screen.getByText(/AI-dubbing purchases cannot grant tokens/i)).toBeTruthy()
-    })
+    await waitFor(() => expect(screen.getByText('System check')).toBeTruthy())
+    expect(screen.getAllByText('Payments · Octo Bank').length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getByText('Can people buy right now?')).toBeTruthy())
     expect(screen.getByText(/Changed the role of ada@example.com/)).toBeTruthy()
   })
 })

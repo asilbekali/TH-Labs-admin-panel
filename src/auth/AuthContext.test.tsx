@@ -110,7 +110,7 @@ describe('boot sequence', () => {
       expect(screen.getByText('Jane Doe')).toBeTruthy()
     })
     // Landed in the panel, not on the login screen.
-    expect(screen.getByText(/TH-Labs Studio/)).toBeTruthy()
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy()
   })
 
   it('refuses a USER-role session and shows the login screen', async () => {

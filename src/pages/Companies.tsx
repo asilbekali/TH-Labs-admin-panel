@@ -8,6 +8,7 @@ import {
   ORDER_STATUS_TONE,
   ORG_STATUS_TONE,
   canMarkPaid,
+  formatHourly,
   formatMargin,
   formatPricePerMinute,
   generatePassword,
@@ -79,9 +80,10 @@ export function Companies() {
   return (
     <>
       <p className="page-intro">
-        Companies buy real-time dubbing tokens for their employees (10 tokens = 1 minute). Create a
-        company and its owner here; the owner then signs in to the company panel to add employees
-        and buy tokens. Employees only use the Chrome extension.
+        Companies buy real-time dubbing tokens for their employees (10 tokens = 1 minute) in their business
+        panel, at the price you set for each company here. Create a company with its owner and its price; the
+        owner then signs in to the business panel to add employees and buy tokens. Companies never top up on
+        th-labs.uz or in the extension, and employees only use the Chrome extension.
       </p>
 
       <div className="stat-grid section">
@@ -284,9 +286,9 @@ function CompaniesTab({ onCreated }: { onCreated: () => void }) {
                     <td className="nowrap">
                       {o.seatsUsed} / {o.seats}
                     </td>
-                    <td className="nowrap">
-                      {formatCents(o.pricePerMinuteCents)}/min{' '}
-                      {o.customPrice && <Badge tone="violet">custom</Badge>}
+                    <td className="nowrap" title={formatPricePerMinute(o.pricePerMinuteCents)}>
+                      {formatCents(o.pricePerMinuteCents)}/min · {formatCents(o.pricePerMinuteCents * 60)}/h{' '}
+                      {!o.customPrice && <Badge>default</Badge>}
                     </td>
                     <td>{formatNumber(tokensFrom(o, 'tokensLeft', 'secondsLeft'))}</td>
                     <td>{formatCents(o.paidLifetimeCents)}</td>
@@ -388,7 +390,7 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
       },
       owner: { name: owner.name.trim(), email: owner.email.trim() },
       agreement: {
-        pricePerMinuteCents: optInt(agreement.price),
+        pricePerMinuteCents: optInt(agreement.price) ?? 0,
         seats: optInt(agreement.seats) ?? 1,
         maxTokensPerOrder: optInt(agreement.maxTokens),
         allowCard: agreement.allowCard,
@@ -396,6 +398,10 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
         pilotPoolTokens: optInt(agreement.pilot),
         internalNote: agreement.note.trim() || undefined,
       },
+    }
+    if (input.agreement.pricePerMinuteCents < 1) {
+      toastError(new Error('Set the price this company pays per minute.'))
+      return
     }
     const password = owner.password
     if (password && password.length < 8) {
@@ -518,8 +524,15 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
           <Field label="Seats *" hint="Employees who can be active at once.">
             <input className="input" type="number" min={1} required value={agreement.seats} onChange={(e) => setAgreement({ ...agreement, seats: e.target.value })} />
           </Field>
-          <Field label="Price, cents per minute" hint={price != null ? formatPricePerMinute(price) : 'Empty = global default.'}>
-            <input className="input" type="number" min={1} value={agreement.price} onChange={(e) => setAgreement({ ...agreement, price: e.target.value })} placeholder="default" />
+          <Field
+            label="Price, cents per minute *"
+            hint={
+              price != null && price > 0
+                ? `${formatHourly(price)}. The company buys tokens in its business panel at this price.`
+                : 'What the company pays when it buys tokens (25 = $0.25/min = $15/hour). Only a super admin can go below the price floor.'
+            }
+          >
+            <input className="input" type="number" min={1} required value={agreement.price} onChange={(e) => setAgreement({ ...agreement, price: e.target.value })} placeholder="25" />
           </Field>
           <Field label="Max tokens per order" hint="Empty = global default.">
             <input className="input" type="number" min={1} value={agreement.maxTokens} onChange={(e) => setAgreement({ ...agreement, maxTokens: e.target.value })} placeholder="default" />

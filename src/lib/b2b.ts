@@ -34,6 +34,14 @@ export function tokensFrom(
   return null
 }
 
+/** 25 → "$15.00/hour · $0.25/min": how staff talk about a company's price. */
+export function formatHourly(cents: number | null | undefined): string {
+  if (typeof cents !== 'number') return '—'
+  const usd = (c: number) =>
+    (c / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
+  return `${usd(cents * 60)}/hour · ${usd(cents)}/min`
+}
+
 /** "$0.20/min · $0.02/token" */
 export function formatPricePerMinute(cents: number | null | undefined): string {
   if (typeof cents !== 'number') return '—'

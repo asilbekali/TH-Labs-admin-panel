@@ -891,7 +891,8 @@ export interface CreateOrgInput {
   }
   owner: { name: string; email: string }
   agreement: {
-    pricePerMinuteCents?: number
+    /** Required: what this company pays per minute when it buys in its business panel. */
+    pricePerMinuteCents: number
     seats: number
     maxTokensPerOrder?: number
     allowCard: boolean

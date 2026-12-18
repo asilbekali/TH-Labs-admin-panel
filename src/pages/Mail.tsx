@@ -58,8 +58,8 @@ export function Mail() {
     <>
       <p className="page-intro">
         Email users, community signups or two-way guests from the panel — a reply, an announcement, a heads-up. Every recipient gets their
-        own branded copy, so nobody sees who else it went to. Any ADMIN or SUPERADMIN can send, and Claude
-        can write the first draft.
+        own branded copy, so nobody sees who else it went to. Any ADMIN or SUPERADMIN can send, starting
+        from a template or from scratch.
       </p>
 
       <div className="mail-layout">

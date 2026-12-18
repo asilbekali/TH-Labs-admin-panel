@@ -1,4 +1,4 @@
-import type { MailContent, MailDraft, MailRecipient } from './types'
+import type { MailContent, MailRecipient } from './types'
 
 export interface MailTemplate {
   id: string
@@ -9,8 +9,9 @@ export interface MailTemplate {
 }
 
 /**
- * Starting points, not policy. `{name}` is left for the reader — the API's
- * own greeting already says hello to each recipient by name.
+ * Starting points, not policy. The API's email already opens with "Hi {name},"
+ * and signs off as the TH Labs team, so the messages here do neither. Words
+ * only: the send route rejects buttons, offers and other extras.
  */
 export const MAIL_TEMPLATES: MailTemplate[] = [
   { id: 'blank', label: 'Blank', subject: '', message: '' },
@@ -21,8 +22,19 @@ export const MAIL_TEMPLATES: MailTemplate[] = [
     heading: 'We read every message',
     message:
       'Thank you for taking the time to write to us.\n\n' +
-      'We have looked into what you reported and will keep you posted as soon as there is news.\n\n' +
-      '— The TH-Labs team',
+      'We have looked into what you reported and will keep you posted as soon as there is news.',
+  },
+  {
+    id: 'more-info',
+    label: 'Need more details',
+    subject: 'A few details about your dub',
+    heading: 'Help us reproduce it',
+    message:
+      'Thanks for reporting this. To track it down we need a little more:\n\n' +
+      '1. A link to the video, or its title in your Studio\n' +
+      '2. The source and target languages\n' +
+      '3. Roughly where in the video it goes wrong\n\n' +
+      'Just reply to this email with whatever you have.',
   },
   {
     id: 'fixed',
@@ -31,18 +43,79 @@ export const MAIL_TEMPLATES: MailTemplate[] = [
     heading: 'It is fixed',
     message:
       'The problem you told us about has been fixed and the update is live.\n\n' +
-      'Give it another try, and just reply if anything still looks off.\n\n' +
-      '— The TH-Labs team',
+      'Give it another try, and just reply if anything still looks off.',
+  },
+  {
+    id: 'dub-failed',
+    label: 'Dub failed — credits returned',
+    subject: 'About your dub that did not finish',
+    heading: 'Your credits are back',
+    message:
+      'One of your dubs stopped before it finished. That one is on us: the credits it used are back in your wallet.\n\n' +
+      'You can start it again from the Studio whenever you like. If it fails a second time, reply to this email and we will look at that video ourselves.',
+  },
+  {
+    id: 'credits-added',
+    label: 'Credits added',
+    subject: 'We added credits to your account',
+    heading: 'A little extra, on us',
+    message:
+      'We just added credits to your TH Labs account. They are already in your wallet and ready to use.\n\n' +
+      'Use them for dubbing in the Studio or for real-time translation with the Chrome extension.',
+  },
+  {
+    id: 'promo',
+    label: 'Promo code',
+    subject: 'A promo code for you',
+    heading: 'Your promo code',
+    message:
+      'Here is a promo code for your next TH Labs plan: CODE\n\n' +
+      'Enter it at checkout on the plans page. It is valid until DATE.',
+  },
+  {
+    id: 'low-balance',
+    label: 'Running low on minutes',
+    subject: 'You are running low on minutes',
+    heading: 'Almost out of minutes',
+    message:
+      'Your TH Labs balance is nearly used up. When it reaches zero, new dubs and live translation will pause.\n\n' +
+      'Top up or pick a plan from the plans page to keep going without a break. Your videos and settings stay as they are.',
+  },
+  {
+    id: 'guest-invite',
+    label: 'Two-way guest invite',
+    subject: 'You are invited to a two-way call on TH Labs',
+    heading: 'Talk in your own language',
+    message:
+      'You have been invited to a two-way call on TH Labs. Each side speaks their own language and hears the other translated in real time.\n\n' +
+      'Open the link you were sent, allow the microphone, and start talking.',
+  },
+  {
+    id: 'company-welcome',
+    label: 'Company onboarding',
+    subject: 'Your company workspace on TH Labs is ready',
+    heading: 'Welcome aboard',
+    message:
+      'Your company workspace on TH Labs is set up. You can now invite your team and share minutes across everyone.\n\n' +
+      'If you would like a short walkthrough for your team, reply with a time that suits you and we will set it up.',
   },
   {
     id: 'feature',
     label: 'New feature',
-    subject: 'Something new in TH-Labs Studio',
-    heading: 'New in the Studio',
+    subject: 'Something new in TH Labs',
+    heading: 'New in TH Labs',
     message:
       'We just shipped something we think you will like.\n\n' +
-      'Open the Studio to try it out — and tell us what you think.\n\n' +
-      '— The TH-Labs team',
+      'Open the Studio to try it out — and tell us what you think.',
+  },
+  {
+    id: 'come-back',
+    label: 'We miss you',
+    subject: 'Your videos could speak every language',
+    heading: 'It has been a while',
+    message:
+      'It has been a while since your last dub. Since then we have made voices sound more like you and dubs finish faster.\n\n' +
+      'Upload a video in the Studio and hear the difference — your account and remaining minutes are still there.',
   },
   {
     id: 'maintenance',
@@ -50,24 +123,10 @@ export const MAIL_TEMPLATES: MailTemplate[] = [
     subject: 'Scheduled maintenance',
     heading: 'Short maintenance window',
     message:
-      'We will be doing scheduled maintenance shortly. The Studio may be unavailable for a few minutes.\n\n' +
-      'Your projects and credits are safe. Thanks for your patience.\n\n' +
-      '— The TH-Labs team',
+      'We will be doing scheduled maintenance shortly. The Studio and live translation may be unavailable for a few minutes.\n\n' +
+      'Your projects and credits are safe. Thanks for your patience.',
   },
 ]
-
-/** A draft as form content: nulls and empty lists become absent fields. */
-export function contentFromDraft(draft: MailDraft): MailContent {
-  return {
-    subject: draft.subject,
-    heading: draft.heading || undefined,
-    message: draft.message,
-    offer: draft.offer ?? undefined,
-    highlights: draft.highlights.length ? draft.highlights : undefined,
-    cta: draft.cta ?? undefined,
-    announcement: draft.announcement || undefined,
-  }
-}
 
 /**
  * Problems worth a look before an email goes to real people, one sentence

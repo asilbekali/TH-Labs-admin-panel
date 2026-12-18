@@ -285,7 +285,6 @@ import type {
   CreateCreditPackInput,
   CreateUserInput,
   CreditPack,
-  DraftMailInput,
   FeedbackPage,
   FeedbackQuery,
   FeedbackRow,
@@ -299,7 +298,6 @@ import type {
   LogRow,
   LogStats,
   MailContent,
-  MailDraft,
   Role,
   PriceToken,
   SendMailInput,
@@ -534,8 +532,6 @@ export const endpoints = {
    * has no SMTP credentials, a JSON 404 that this API build predates the route.
    */
   sendMail: (input: SendMailInput) => api.post<SendMailResult>('/admin/mail', input),
-  /** Claude writes the email on the API, which holds the key. 503 without one. */
-  draftMail: (input: DraftMailInput) => api.post<MailDraft>('/admin/mail/draft', input),
   /** The exact HTML recipients get, from the template that will send it. */
   previewMail: (content: MailContent, signal?: AbortSignal) =>
     apiRequest<{ html: string }>('/admin/mail/preview', {

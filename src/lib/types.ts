@@ -645,26 +645,6 @@ export interface SendMailResult {
   failed: Array<{ email: string; error: string }>
 }
 
-/** POST /v1/admin/mail/draft — Claude writes, staff review. Sends nothing. */
-export interface DraftMailInput {
-  /** 1–2000 characters. */
-  task: string
-  /** The email to revise; omit to write a new one. */
-  current?: MailContent
-}
-
-export interface MailDraft {
-  subject: string
-  heading: string
-  message: string
-  offer: NonNullable<MailExtras['offer']> | null
-  highlights: NonNullable<MailExtras['highlights']>
-  cta: NonNullable<MailExtras['cta']> | null
-  announcement: boolean
-  /** Claims in the task the API could not back up, and things to check. */
-  warnings: string[]
-}
-
 /** The API's own cap on one send. */
 export const MAIL_RECIPIENT_LIMIT = 200
 

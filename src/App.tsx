@@ -16,6 +16,7 @@ import { Login } from './pages/Login'
 import { UserDetail } from './pages/UserDetail'
 import { Users } from './pages/Users'
 import { Community } from './pages/Community'
+import { Guests } from './pages/Guests'
 import { Feedback } from './pages/Feedback'
 import { FeedbackInboxProvider } from './lib/feedbackInbox'
 import { PermissionProvider } from './auth/permissions'
@@ -77,6 +78,7 @@ export default function App() {
               <Route path="users/:id" element={<UserDetail />} />
               <Route path="admins" element={<Admins />} />
               <Route path="community" element={<Community />} />
+              <Route path="guests" element={<Guests />} />
               <Route path="feedback" element={<Feedback />} />
               <Route path="billing" element={<Billing />} />
               <Route path="companies" element={<Companies />} />

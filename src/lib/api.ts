@@ -322,6 +322,7 @@ import type {
   CreateOrgResult,
   CreatePromoInput,
   OrgDetail,
+  RealtimeGuestList,
   OrgListQuery,
   OrgPage,
   OrgStatus,
@@ -483,6 +484,9 @@ export const endpoints = {
   deleteAdmin: (id: number) => api.delete<{ message: string }>(`/admin/${id}`),
 
   /* ---------------------------- community -------------------------------- */
+  /** Two-way invite guests who agreed to emails (ADMIN and SUPERADMIN). */
+  realtimeGuests: (signal?: AbortSignal) =>
+    api.get<RealtimeGuestList>('/admin/realtime-guests/list', signal),
   community: async (signal?: AbortSignal) =>
     unwrapList<CommunityMember>(await api.get<unknown>('/community', signal)),
   communityMember: (id: number | string, signal?: AbortSignal) =>

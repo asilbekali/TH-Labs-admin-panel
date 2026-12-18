@@ -5,9 +5,9 @@ import { useQuery } from '../lib/useApi'
 import { ROLES, type MailRecipient, type Role } from '../lib/types'
 import { ComposeForm } from '../components/Compose'
 import { ErrorState, RoleBadge, TableSkeleton } from '../components/ui'
-import { IconList, IconSearch, IconUsers, IconX } from '../components/icons'
+import { IconList, IconSearch, IconUserPlus, IconUsers, IconX } from '../components/icons'
 
-type Source = 'users' | 'community' | 'paste'
+type Source = 'users' | 'community' | 'guests' | 'paste'
 
 const EMAIL_PATTERN = /[^\s,;<>"']+@[^\s,;<>"']+\.[^\s,;<>"']+/g
 
@@ -57,7 +57,7 @@ export function Mail() {
   return (
     <>
       <p className="page-intro">
-        Email users from the panel — a reply, an announcement, a heads-up. Every recipient gets their
+        Email users, community signups or two-way guests from the panel — a reply, an announcement, a heads-up. Every recipient gets their
         own branded copy, so nobody sees who else it went to. Any ADMIN or SUPERADMIN can send, and Claude
         can write the first draft.
       </p>
@@ -114,6 +114,14 @@ export function Mail() {
             </button>
             <button
               role="tab"
+              aria-selected={source === 'guests'}
+              className={source === 'guests' ? 'on' : ''}
+              onClick={() => setSource('guests')}
+            >
+              <IconUserPlus /> Two-way guests
+            </button>
+            <button
+              role="tab"
               aria-selected={source === 'paste'}
               className={source === 'paste' ? 'on' : ''}
               onClick={() => setSource('paste')}
@@ -127,6 +135,9 @@ export function Mail() {
           )}
           {source === 'community' && (
             <CommunityPicker selected={selected} onAdd={add} onRemove={remove} />
+          )}
+          {source === 'guests' && (
+            <GuestPicker selected={selected} onAdd={add} onRemove={remove} />
           )}
           {source === 'paste' && <PastePicker onAdd={add} />}
         </section>
@@ -208,6 +219,21 @@ function CommunityPicker(props: PickerProps) {
 
   if (community.error) return <ErrorState error={community.error} onRetry={community.refetch} />
   if (community.initialLoading) return <TableSkeleton rows={5} cols={2} />
+
+  return <CandidateList {...props} candidates={candidates} />
+}
+
+/** Two-way invite guests who agreed to TH-Labs emails. */
+function GuestPicker(props: PickerProps) {
+  const guests = useQuery((signal) => endpoints.realtimeGuests(signal))
+
+  const candidates = useMemo<Candidate[]>(
+    () => (guests.data?.items ?? []).map((g) => ({ key: keyOf(g.email), email: g.email, name: g.name })),
+    [guests.data],
+  )
+
+  if (guests.error) return <ErrorState error={guests.error} onRetry={guests.refetch} />
+  if (guests.initialLoading) return <TableSkeleton rows={5} cols={2} />
 
   return <CandidateList {...props} candidates={candidates} />
 }

@@ -7,6 +7,7 @@ import {
   MEMBER_STATUS_TONE,
   ORG_STATUS_TONE,
   POOL_REASON_LABEL,
+  formatHourly,
   formatMargin,
   formatPricePerMinute,
   secondsToTokens,
@@ -195,9 +196,9 @@ export function CompanyDetail() {
           <h2>Agreement</h2>
         </div>
         <div className="prop-grid">
-          <Prop label="Price">
-            {formatPricePerMinute(d.effective.pricePerMinuteCents)}{' '}
-            {d.pricePerMinuteCents == null ? <Badge>default</Badge> : <Badge tone="violet">custom</Badge>}
+          <Prop label="Price (what they pay when buying)">
+            <span title={formatPricePerMinute(d.effective.pricePerMinuteCents)}>{formatHourly(d.effective.pricePerMinuteCents)}</span>{' '}
+            {d.pricePerMinuteCents == null && <Badge>default</Badge>}
           </Prop>
           <Prop label="Max tokens per order">
             {formatNumber(d.maxTokensPerOrder ?? maxPerOrder)} {d.maxTokensPerOrder == null && <Badge>default</Badge>}
@@ -455,7 +456,8 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     if (f.legalName.trim() !== (org.legalName ?? '')) patch.legalName = f.legalName.trim()
     if (f.taxId.trim() !== (org.taxId ?? '')) patch.taxId = f.taxId.trim()
     if (f.billingEmail.trim() !== (org.billingEmail ?? '')) patch.billingEmail = f.billingEmail.trim()
-    if (nullableInt(f.price) !== org.pricePerMinuteCents) patch.pricePerMinuteCents = nullableInt(f.price)
+    // Only a super admin changes an open company's price (the API refuses ADMIN).
+    if (isSuperAdmin && nullableInt(f.price) !== org.pricePerMinuteCents) patch.pricePerMinuteCents = nullableInt(f.price)
     if (Number(f.seats) !== org.seats) patch.seats = Math.floor(Number(f.seats))
     if (nullableInt(f.maxTokens) !== org.maxTokensPerOrder) patch.maxTokensPerOrder = nullableInt(f.maxTokens)
     if (f.allowCard !== org.allowCard) patch.allowCard = f.allowCard
@@ -486,7 +488,7 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     <Modal
       wide
       title={`Edit ${org.name}`}
-      subtitle="Only changed fields are sent. ADMIN cannot go below the price floor or above the per-order cap."
+      subtitle="Only changed fields are sent. Only a super admin can change the price of an open company. ADMIN cannot go above the per-order cap."
       onClose={pending ? () => {} : onClose}
       footer={
         <>
@@ -519,8 +521,25 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
           <Field label="Seats" hint={`${org.seatsUsed} in use: cannot go lower`}>
             <input className="input" type="number" min={Math.max(1, org.seatsUsed)} value={f.seats} onChange={(e) => setF({ ...f, seats: e.target.value })} />
           </Field>
-          <Field label="Price, cents per minute" hint={price != null ? formatPricePerMinute(price) : 'Empty = global default'}>
-            <input className="input" type="number" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="default" />
+          <Field
+            label="Price, cents per minute"
+            hint={
+              !isSuperAdmin
+                ? `${formatHourly(org.effective.pricePerMinuteCents)}. Super admin only.`
+                : price != null
+                  ? `${formatHourly(price)}. Applies to the company's next purchases.`
+                  : 'Empty = global default'
+            }
+          >
+            <input
+              className="input"
+              type="number"
+              min={1}
+              value={f.price}
+              disabled={!isSuperAdmin}
+              onChange={(e) => setF({ ...f, price: e.target.value })}
+              placeholder="default"
+            />
           </Field>
           <Field label="Max tokens per order" hint="Empty = global default">
             <input className="input" type="number" min={1} value={f.maxTokens} onChange={(e) => setF({ ...f, maxTokens: e.target.value })} placeholder="default" />

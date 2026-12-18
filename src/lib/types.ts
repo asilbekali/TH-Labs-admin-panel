@@ -1024,3 +1024,26 @@ export interface UpdatePromoInput {
   expiresAt?: string | null
   note?: string
 }
+
+/* -------------------------------------------------------------------------- */
+/* Two-way invite guests — /v1/admin/realtime-guests/list                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Someone who joined a two-way call from an invite link and agreed to TH-Labs
+ * emails. One row per email. Guests who did not agree are never listed.
+ */
+export interface RealtimeGuest {
+  email: string
+  /** The latest name they typed. */
+  name: string
+  /** How many calls they joined. */
+  meetings: number
+  firstJoinedAt: string
+  lastJoinedAt: string
+}
+
+export interface RealtimeGuestList {
+  items: RealtimeGuest[]
+  total: number
+}

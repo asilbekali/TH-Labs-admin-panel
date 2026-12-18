@@ -30,6 +30,7 @@ import {
   IconSearch,
   IconShield,
   IconSun,
+  IconUserPlus,
   IconUsers,
 } from './icons'
 
@@ -54,6 +55,7 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
       { to: '/feedback', label: 'Feedback', icon: IconMessage, badge: 'feedback' },
       { to: '/mail', label: 'Send email', icon: IconMail },
       { to: '/community', label: 'Community', icon: IconList },
+      { to: '/guests', label: 'Two-way guests', icon: IconUserPlus },
       { to: '/companies', label: 'Companies (B2B)', icon: IconBuilding },
       { to: '/billing', label: 'Billing', icon: IconCard },
       { to: '/promo-codes', label: 'Promo codes', icon: IconTicket },

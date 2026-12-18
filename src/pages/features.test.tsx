@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { setAccessToken } from '../lib/api'
+import { MAIL_TEMPLATES } from '../lib/mail'
 
 /**
  * Role locks, the password reveal, staff email and the break room — against a
@@ -36,17 +37,6 @@ const FEEDBACK = {
   createdAt: new Date().toISOString(),
 }
 
-const DRAFT = {
-  subject: 'Real-time dubbing is here',
-  heading: 'Speak and be understood',
-  message: 'Talk in your own language.',
-  offer: { title: '15 minutes free', note: 'Every day.' },
-  highlights: [],
-  cta: { label: 'Try it now', target: 'realtime' },
-  announcement: true,
-  warnings: ['Sessions are capped at 5 minutes each.'],
-}
-
 interface Write {
   method: string
   url: string
@@ -60,13 +50,11 @@ function stubApi({
   signedIn = true,
   mailStatus = 200,
   giftStatus = 201,
-  draftStatus = 200,
 }: {
   me: typeof ADMIN
   signedIn?: boolean
   mailStatus?: number
   giftStatus?: number
-  draftStatus?: number
 }) {
   writes = []
   vi.stubGlobal(
@@ -105,10 +93,6 @@ function stubApi({
               wallet: 'DUB',
               balance: 800,
             })
-      }
-      if (url.includes('/admin/mail/draft')) {
-        if (draftStatus === 404) return reply(404, { statusCode: 404, message: 'Cannot POST /v1/admin/mail/draft' })
-        return reply(200, DRAFT)
       }
       if (url.includes('/admin/mail/preview')) return reply(200, { html: '<p>rendered</p>' })
       if (url.includes('/admin/mail')) {
@@ -368,63 +352,31 @@ describe('staff email', () => {
   })
 })
 
-describe('Claude email drafts', () => {
-  const ask = async (task: string) => {
-    fireEvent.change(await screen.findByPlaceholderText(/Announce real-time dubbing/), {
-      target: { value: task },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /Write with Claude/ }))
-  }
-
-  it('drafts without sending, previews it, and sends exactly that on demand', async () => {
+describe('email templates', () => {
+  it('fills the form from a template, previews it, and sends exactly that', async () => {
     stubApi({ me: ADMIN })
     await open('/mail?to=ada@example.com')
-    await ask('Announce the launch')
 
-    await screen.findByDisplayValue(DRAFT.subject)
-    expect(await screen.findByText(DRAFT.warnings[0])).toBeTruthy()
+    fireEvent.change(await screen.findByDisplayValue('Start from a template…'), {
+      target: { value: 'dub-failed' },
+    })
+    await screen.findByDisplayValue('About your dub that did not finish')
     const frame = (await screen.findByTitle('Email preview')) as HTMLIFrameElement
     expect(frame.getAttribute('srcdoc')).toContain('rendered')
     expect(frame.getAttribute('sandbox')).toBe('')
 
-    const asked = writes.find((w) => w.url.endsWith('/admin/mail/draft'))
-    expect(asked?.body).toEqual({ task: 'Announce the launch' })
-    expect(writes.some((w) => w.url.endsWith('/admin/mail'))).toBe(false)
-
     fireEvent.click(screen.getByRole('button', { name: /Send email/ }))
     await waitFor(() => expect(writes.some((w) => w.url.endsWith('/admin/mail'))).toBe(true))
-    expect(writes.find((w) => w.url.endsWith('/admin/mail'))?.body).toEqual({
+    expect(writes.find((w) => w.url.endsWith('/admin/mail'))?.body).toMatchObject({
       recipients: [{ email: 'ada@example.com' }],
-      subject: DRAFT.subject,
-      heading: DRAFT.heading,
-      message: DRAFT.message,
-      offer: DRAFT.offer,
-      cta: DRAFT.cta,
-      announcement: true,
+      subject: 'About your dub that did not finish',
+      heading: 'Your credits are back',
     })
   })
 
-  it('can take the draft back', async () => {
-    stubApi({ me: ADMIN })
-    await open('/mail')
-    fireEvent.change(await screen.findByPlaceholderText('Write your message…'), {
-      target: { value: 'Mine' },
-    })
-    await ask('Announce the launch')
-    await screen.findByDisplayValue(DRAFT.subject)
-
-    fireEvent.click(screen.getByRole('button', { name: /Undo draft/ }))
-    expect(await screen.findByDisplayValue('Mine')).toBeTruthy()
-    expect(screen.queryByDisplayValue(DRAFT.subject)).toBeNull()
-  })
-
-  it('says so when the API build has no draft route', async () => {
-    stubApi({ me: ADMIN, draftStatus: 404 })
-    await open('/mail')
-    await ask('Announce the launch')
-
-    expect(await screen.findByText('Claude could not write this')).toBeTruthy()
-    expect(screen.getByText('POST /v1/admin/mail/draft')).toBeTruthy()
+  it('has unique ids and no sign-off the API already adds', () => {
+    expect(new Set(MAIL_TEMPLATES.map((t) => t.id)).size).toBe(MAIL_TEMPLATES.length)
+    for (const t of MAIL_TEMPLATES) expect(t.message).not.toMatch(/The TH.Labs team/)
   })
 })
 

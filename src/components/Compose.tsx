@@ -3,7 +3,6 @@ import { ApiError, endpoints, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
 import {
   MAIL_RECIPIENT_LIMIT,
-  type DraftMailInput,
   type MailContent,
   type MailExtras,
   type MailRecipient,
@@ -12,20 +11,19 @@ import {
 } from '../lib/types'
 import {
   MAIL_TEMPLATES,
-  contentFromDraft,
   mailtoHref,
   preflight,
   type MailTemplate,
 } from '../lib/mail'
 import { useToast } from './Toast'
 import { Field, InfoNote } from './ui'
-import { IconAlert, IconExternal, IconSend, IconSparkle } from './icons'
+import { IconAlert, IconExternal, IconSend } from './icons'
 
 interface ComposeFormProps {
   recipients: MailRecipient[]
   initial?: Partial<Pick<MailTemplate, 'subject' | 'heading' | 'message'>>
   feedbackId?: number
-  /** Offer Claude as the writer, and preview the email as it will arrive. */
+  /** Preview the email as it will arrive, and check it before sending. */
   assist?: boolean
   /** Extra controls rendered above the send button (e.g. "mark resolved"). */
   extra?: React.ReactNode
@@ -48,18 +46,13 @@ export function ComposeForm({
   const [heading, setHeading] = useState(initial?.heading ?? '')
   const [message, setMessage] = useState(initial?.message ?? '')
   const [extras, setExtras] = useState<MailExtras>({})
-  const [task, setTask] = useState('')
-  const [warnings, setWarnings] = useState<string[]>([])
-  /** What Claude's last draft replaced, so it can be taken back. */
-  const [replaced, setReplaced] = useState<MailContent | null>(null)
   const [result, setResult] = useState<SendMailResult | null>(null)
 
-  const draft = useMutation((input: DraftMailInput) => endpoints.draftMail(input))
   const send = useMutation((input: SendMailInput) => endpoints.sendMail(input))
 
   const tooMany = recipients.length > MAIL_RECIPIENT_LIMIT
   const written = subject.trim() !== '' && message.trim() !== ''
-  const canSend = recipients.length > 0 && !tooMany && written && !draft.pending
+  const canSend = recipients.length > 0 && !tooMany && written
 
   const content: MailContent = {
     subject: subject.trim(),
@@ -68,14 +61,13 @@ export function ComposeForm({
     ...extras,
   }
   const preview = usePreview(assist && written ? content : null)
-  const problems = assist && written ? [...warnings, ...preflight(content)] : []
+  const problems = assist && written ? preflight(content) : []
 
   function load({ subject, heading, message, ...rest }: MailContent) {
     setSubject(subject)
     setHeading(heading ?? '')
     setMessage(message)
     setExtras(rest)
-    setWarnings([])
     setResult(null)
   }
 
@@ -84,24 +76,6 @@ export function ComposeForm({
     const t = MAIL_TEMPLATES.find((x) => x.id === id)
     if (!t) return
     load({ subject: t.subject, heading: t.heading, message: t.message })
-    setReplaced(null)
-  }
-
-  async function askClaude() {
-    const before: MailContent = { ...extras, subject, heading, message }
-    try {
-      const res = await draft.mutate({
-        task: task.trim(),
-        current: written ? content : undefined,
-      })
-      load(contentFromDraft(res))
-      setWarnings(res.warnings)
-      setReplaced(before)
-      setTemplateId('')
-      setTask('')
-    } catch {
-      /* rendered below from draft.error */
-    }
   }
 
   async function onSubmit(e: FormEvent) {
@@ -135,68 +109,7 @@ export function ComposeForm({
 
   return (
     <form className="compose" onSubmit={onSubmit}>
-      {assist && (
-        <div className="assist">
-          <Field
-            label={written ? 'Ask Claude to change it' : 'Ask Claude to write it'}
-            hint="Claude writes, you review. Nothing is sent until you press Send, and Claude never sees who it goes to."
-          >
-            <textarea
-              className="input"
-              rows={3}
-              maxLength={2000}
-              value={task}
-              disabled={draft.pending}
-              onChange={(e) => setTask(e.target.value)}
-              placeholder={
-                written
-                  ? 'Make it shorter, and mention the Chrome extension…'
-                  : 'Announce real-time dubbing and invite people to try it with 15 free minutes…'
-              }
-            />
-          </Field>
-          <div className="compose-foot">
-            <div className="spacer" />
-            {replaced && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                disabled={draft.pending}
-                onClick={() => {
-                  load(replaced)
-                  setReplaced(null)
-                }}
-              >
-                Undo draft
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={!task.trim() || draft.pending}
-              onClick={askClaude}
-            >
-              {draft.pending ? <span className="spinner" /> : <IconSparkle />}
-              {draft.pending ? 'Writing…' : written ? 'Revise with Claude' : 'Write with Claude'}
-            </button>
-          </div>
-          {draft.error && (
-            <InfoNote tone="warn" title="Claude could not write this">
-              {isMissingRoute(draft.error) ? (
-                <>
-                  This API build has no <code>POST /v1/admin/mail/draft</code> yet — deploy the API
-                  to use it. You can still write the email yourself.
-                </>
-              ) : (
-                draft.error.message
-              )}
-            </InfoNote>
-          )}
-        </div>
-      )}
-
-      {/* Claude's draft replaces these fields, so nothing typed meanwhile could survive. */}
-      <fieldset className="compose-fields" disabled={draft.pending}>
+      <fieldset className="compose-fields">
         <div className="form-grid">
           <Field label="Template">
             <select

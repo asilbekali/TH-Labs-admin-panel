@@ -8,7 +8,9 @@ import {
   ORDER_STATUS_TONE,
   ORG_STATUS_TONE,
   canMarkPaid,
+  productsOf,
   formatHourly,
+  formatVideoPrice,
   formatMargin,
   formatPricePerMinute,
   generatePassword,
@@ -21,6 +23,7 @@ import type {
   B2bSettings,
   CreateOrgInput,
   OrgOrderStatus,
+  OrgProduct,
   OrgStatus,
   UpdateB2bSettingsInput,
 } from '../lib/types'
@@ -31,6 +34,7 @@ import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { MarkPaidDialog, RefundDialog } from '../components/B2bDialogs'
 import { CountryPicker } from '../components/CountryPicker'
+import { DealPicker, ProductBadges } from '../components/DealPicker'
 import {
   Badge,
   CopyValue,
@@ -80,10 +84,10 @@ export function Companies() {
   return (
     <>
       <p className="page-intro">
-        Companies buy real-time dubbing tokens for their employees (10 tokens = 1 minute) in their business
-        panel, at the price you set for each company here. Create a company with its owner and its price; the
-        owner then signs in to the business panel to add employees and buy tokens. Companies never top up on
-        th-labs.uz or in the extension, and employees only use the Chrome extension.
+        Every company has a deal for AI dubbing, real-time dubbing or both, and its own price per minute for each
+        (10 tokens = 1 minute for both). Create the company with its owner, the deal and the price; the owner then
+        buys tokens in the business panel at that price and gives them to employees. Companies never see or pay the public prices on th-labs.uz.
+        An admin sets a price once; only a super admin can change or delete it.
       </p>
 
       <div className="stat-grid section">
@@ -183,13 +187,16 @@ function CompaniesTab({ onCreated }: { onCreated: () => void }) {
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<OrgStatus | ''>('')
+  const [product, setProduct] = useState<OrgProduct | ''>('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
-  const [creating, setCreating] = useState(false)
+  const [params] = useSearchParams()
+  // /companies?new=1: sent here from Users → New user → Company.
+  const [creating, setCreating] = useState(params.get('new') === '1')
 
   const orgs = useQuery(
-    (signal) => endpoints.orgs({ page, limit: pageSize, q: q || undefined, status: status || undefined }, signal),
-    [page, pageSize, q, status],
+    (signal) => endpoints.orgs({ page, limit: pageSize, q: q || undefined, status: status || undefined, product: product || undefined }, signal),
+    [page, pageSize, q, status, product],
   )
 
   const rows = orgs.data?.items ?? []
@@ -237,6 +244,20 @@ function CompaniesTab({ onCreated }: { onCreated: () => void }) {
             </option>
           ))}
         </select>
+        <select
+          className="select"
+          style={{ width: 'auto' }}
+          value={product}
+          onChange={(e) => {
+            setProduct(e.target.value as OrgProduct | '')
+            setPage(1)
+          }}
+          aria-label="Deal"
+        >
+          <option value="">All deals</option>
+          <option value="AI_DUBBING">With AI dubbing</option>
+          <option value="REALTIME">With real-time dubbing</option>
+        </select>
         <div className="spacer" />
         <button className="btn" onClick={orgs.refetch} disabled={orgs.loading}>
           <IconRefresh />
@@ -265,7 +286,8 @@ function CompaniesTab({ onCreated }: { onCreated: () => void }) {
                   <th>Company</th>
                   <th>Status</th>
                   <th>Seats</th>
-                  <th>Price</th>
+                  <th>Deal</th>
+                  <th>Price per minute</th>
                   <th>Tokens left</th>
                   <th>Paid lifetime</th>
                   <th>Created</th>
@@ -286,11 +308,23 @@ function CompaniesTab({ onCreated }: { onCreated: () => void }) {
                     <td className="nowrap">
                       {o.seatsUsed} / {o.seats}
                     </td>
-                    <td className="nowrap" title={formatPricePerMinute(o.pricePerMinuteCents)}>
-                      {formatCents(o.pricePerMinuteCents)}/min · {formatCents(o.pricePerMinuteCents * 60)}/h{' '}
-                      {!o.customPrice && <Badge>default</Badge>}
+                    <td>
+                      <ProductBadges products={productsOf(o)} />
                     </td>
-                    <td>{formatNumber(tokensFrom(o, 'tokensLeft', 'secondsLeft'))}</td>
+                    <td className="nowrap">
+                      {o.dubbingPricePerMinuteCents != null && (
+                        <div title={formatVideoPrice(o.dubbingPricePerMinuteCents)}>AI {formatCents(o.dubbingPricePerMinuteCents)}</div>
+                      )}
+                      {o.pricePerMinuteCents != null && (
+                        <div title={formatPricePerMinute(o.pricePerMinuteCents)}>
+                          Live {formatCents(o.pricePerMinuteCents)} {!o.customPrice && <Badge>default</Badge>}
+                        </div>
+                      )}
+                    </td>
+                    <td className="nowrap">
+                      {productsOf(o).includes('AI_DUBBING') && <div>AI {formatNumber(o.dubbingTokensLeft ?? o.dubbingPoolTokens)}</div>}
+                      {productsOf(o).includes('REALTIME') && <div>Live {formatNumber(tokensFrom(o, 'tokensLeft', 'secondsLeft'))}</div>}
+                    </td>
                     <td>{formatCents(o.paidLifetimeCents)}</td>
                     <td className="nowrap" title={formatDateTime(o.createdAt)}>
                       {relativeTime(o.createdAt)}
@@ -338,6 +372,7 @@ function CompaniesTab({ onCreated }: { onCreated: () => void }) {
           onCreated={(id) => {
             setCreating(false)
             onCreated()
+            orgs.refetch()
             navigate(`/companies/${id}`)
           }}
         />
@@ -366,8 +401,14 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
   const [settingPassword, setSettingPassword] = useState(false)
   /** Set after a successful create: the modal turns into a one-time hand-over screen. */
   const [result, setResult] = useState<CreatedOrg | null>(null)
+  /** Null until staff answer: which product is this deal for? */
+  const [products, setProducts] = useState<OrgProduct[] | null>(null)
+  const live = !!products?.includes('REALTIME')
+  const dub = !!products?.includes('AI_DUBBING')
   const [agreement, setAgreement] = useState({
     price: '',
+    dubPrice: '',
+    dubPilot: '',
     seats: '10',
     maxTokens: '',
     allowCard: true,
@@ -380,6 +421,10 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (!products) {
+      toastError(new Error('Choose what the deal is for: AI dubbing, real-time dubbing or both.'))
+      return
+    }
     const input: CreateOrgInput = {
       company: {
         name: company.name.trim(),
@@ -390,17 +435,22 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
       },
       owner: { name: owner.name.trim(), email: owner.email.trim() },
       agreement: {
-        pricePerMinuteCents: optInt(agreement.price) ?? 0,
+        products,
+        ...(live ? { pricePerMinuteCents: optInt(agreement.price) ?? 0, pilotPoolTokens: optInt(agreement.pilot) } : {}),
+        ...(dub ? { dubbingPricePerMinuteCents: optInt(agreement.dubPrice) ?? 0, pilotDubbingTokens: optInt(agreement.dubPilot) } : {}),
         seats: optInt(agreement.seats) ?? 1,
         maxTokensPerOrder: optInt(agreement.maxTokens),
         allowCard: agreement.allowCard,
         allowBankTransfer: agreement.allowBankTransfer,
-        pilotPoolTokens: optInt(agreement.pilot),
         internalNote: agreement.note.trim() || undefined,
       },
     }
-    if (input.agreement.pricePerMinuteCents < 1) {
-      toastError(new Error('Set the price this company pays per minute.'))
+    if (live && !((input.agreement.pricePerMinuteCents ?? 0) >= 1)) {
+      toastError(new Error('Set the real-time price this company pays per minute.'))
+      return
+    }
+    if (dub && !((input.agreement.dubbingPricePerMinuteCents ?? 0) >= 1)) {
+      toastError(new Error('Set the AI dubbing price this company pays per minute of video.'))
       return
     }
     const password = owner.password
@@ -436,6 +486,7 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
   }
 
   const price = optInt(agreement.price)
+  const dubPrice = optInt(agreement.dubPrice)
   const busy = create.pending || settingPassword
 
   if (result) return <CreatedOrgModal result={result} onDone={() => onCreated(result.organization.id)} />
@@ -519,26 +570,52 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
           </div>
         </Field>
 
+        <h3 style={{ margin: '14px 0 4px' }}>What is the deal for?</h3>
+        <p className="text-muted" style={{ margin: '0 0 10px', fontSize: 13 }}>
+          The company only sees and buys what is in its deal. You can add the other product later.
+        </p>
+        <DealPicker value={products} onChange={setProducts} />
+
+        {dub && (
+          <div className="form-grid">
+            <Field
+              label="AI dubbing price, cents per minute of video *"
+              hint={dubPrice != null && dubPrice > 0 ? `${formatVideoPrice(dubPrice)}. The same at every quality.` : 'Agreed from how much they will dub (15 = $0.15/min).'}
+            >
+              <input className="input" type="number" min={1} required value={agreement.dubPrice} onChange={(e) => setAgreement({ ...agreement, dubPrice: e.target.value })} placeholder="15" />
+            </Field>
+            <Field label="Free AI dubbing tokens" hint="Pilot, into the company balance at once. 10 tokens = 1 minute.">
+              <input className="input" type="number" min={0} value={agreement.dubPilot} onChange={(e) => setAgreement({ ...agreement, dubPilot: e.target.value })} placeholder="0" />
+            </Field>
+          </div>
+        )}
+        {live && (
+          <div className="form-grid">
+            <Field
+              label="Real-time price, cents per minute *"
+              hint={price != null && price > 0 ? formatHourly(price) : 'What they pay when they buy tokens (25 = $0.25/min = $15/hour).'}
+            >
+              <input className="input" type="number" min={1} required value={agreement.price} onChange={(e) => setAgreement({ ...agreement, price: e.target.value })} placeholder="25" />
+            </Field>
+            <Field label="Free real-time tokens" hint="Pilot, into the company balance at once.">
+              <input className="input" type="number" min={0} value={agreement.pilot} onChange={(e) => setAgreement({ ...agreement, pilot: e.target.value })} placeholder="0" />
+            </Field>
+          </div>
+        )}
+        {dub && !live && (
+          <InfoNote title="Real-time dubbing: contact us">
+            This company will still see real-time dubbing, without a price. It gets one free 3-minute test on the
+            playground, once for the whole company, and a button to contact us.
+          </InfoNote>
+        )}
+
         <h3 style={{ margin: '14px 0 8px' }}>Agreement</h3>
         <div className="form-grid">
           <Field label="Seats *" hint="Employees who can be active at once.">
             <input className="input" type="number" min={1} required value={agreement.seats} onChange={(e) => setAgreement({ ...agreement, seats: e.target.value })} />
           </Field>
-          <Field
-            label="Price, cents per minute *"
-            hint={
-              price != null && price > 0
-                ? `${formatHourly(price)}. The company buys tokens in its business panel at this price.`
-                : 'What the company pays when it buys tokens (25 = $0.25/min = $15/hour). Only a super admin can go below the price floor.'
-            }
-          >
-            <input className="input" type="number" min={1} required value={agreement.price} onChange={(e) => setAgreement({ ...agreement, price: e.target.value })} placeholder="25" />
-          </Field>
           <Field label="Max tokens per order" hint="Empty = global default.">
             <input className="input" type="number" min={1} value={agreement.maxTokens} onChange={(e) => setAgreement({ ...agreement, maxTokens: e.target.value })} placeholder="default" />
-          </Field>
-          <Field label="Free pilot tokens" hint="Into the company balance at once.">
-            <input className="input" type="number" min={0} value={agreement.pilot} onChange={(e) => setAgreement({ ...agreement, pilot: e.target.value })} placeholder="0" />
           </Field>
         </div>
         <div className="check-row" style={{ display: 'flex', gap: 18, margin: '4px 0 12px' }}>
@@ -708,7 +785,10 @@ export function OrdersTab({ orgId, onChanged }: { orgId?: string; onChanged?: ()
                       </td>
                     )}
                     <td>{methodLabel(o.method)}</td>
-                    <td>{formatNumber(tokensFrom(o, 'totalTokens', 'totalSeconds'))}</td>
+                    <td className="nowrap">
+                      {formatNumber(tokensFrom(o, 'totalTokens', 'totalSeconds'))}
+                      <div className="cell-user-email">{o.wallet === 'dub' ? 'AI dubbing' : 'Real-time'}</div>
+                    </td>
                     <td className="nowrap">
                       {formatCents(o.amountCents)}
                       {o.discountCents > 0 && (
@@ -790,8 +870,9 @@ const SETTING_FIELDS: Array<{
   label: string
   hint: (v: number) => string
 }> = [
-  { key: 'defaultPricePerMinuteCents', label: 'Default price, cents/min', hint: (v) => formatPricePerMinute(v) },
-  { key: 'adminPriceFloorCents', label: 'ADMIN price floor, cents/min', hint: (v) => `ADMIN cannot agree a price below ${formatCents(v)}/min` },
+  { key: 'defaultPricePerMinuteCents', label: 'Default real-time price, cents/min', hint: (v) => formatPricePerMinute(v) },
+  { key: 'adminPriceFloorCents', label: 'ADMIN floor, real-time, cents/min', hint: (v) => `ADMIN cannot agree a price below ${formatCents(v)}/min` },
+  { key: 'adminDubbingPriceFloorCents', label: 'ADMIN floor, AI dubbing, cents/min', hint: (v) => `ADMIN cannot agree an AI dubbing price below ${formatCents(v)}/min` },
   { key: 'costPerMinuteMilliCents', label: 'Our cost, milli-cents/min', hint: (v) => `${formatCents(v / 1000)}/min, used for margin only` },
   { key: 'maxTokensPerOrder', label: 'Max tokens per order', hint: (v) => `${formatNumber(Math.round(v / 10))} minutes. ADMIN cannot go above this` },
   { key: 'stepTokens', label: 'Order step, tokens', hint: (v) => `Orders are multiples of ${formatNumber(v)}` },
@@ -820,7 +901,7 @@ function SettingsTab() {
 function SettingsForm({ settings, onSaved }: { settings: B2bSettings; onSaved: () => void }) {
   const { toast, toastError } = useToast()
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(SETTING_FIELDS.map((f) => [f.key, String(settings[f.key])])),
+    Object.fromEntries(SETTING_FIELDS.map((f) => [f.key, String(settings[f.key] ?? '')])),
   )
   const save = useMutation((input: UpdateB2bSettingsInput) => endpoints.updateB2bSettings(input))
 

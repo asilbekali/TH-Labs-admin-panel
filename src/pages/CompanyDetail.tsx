@@ -14,8 +14,12 @@ import {
   signedTokens,
   tokensFrom,
   generatePassword,
+  formatVideoPrice,
+  productsOf,
+  PRODUCT_LABEL,
 } from '../lib/b2b'
-import type { OrgDetail, OrgMemberRow, UpdateOrgInput } from '../lib/types'
+import { DealPicker, ProductBadges } from '../components/DealPicker'
+import type { OrgDetail, OrgMemberRow, OrgProduct, UpdateOrgInput } from '../lib/types'
 import { usePermissions } from '../auth/permissions'
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
@@ -74,6 +78,9 @@ export function CompanyDetail() {
   const d: OrgDetail = org.data
   const tokensLeft = tokensFrom(d, 'tokensLeft', 'secondsLeft')
   const pool = tokensFrom(d, 'poolTokens', 'poolSeconds')
+  const products = productsOf(d)
+  const live = products.includes('REALTIME')
+  const dub = products.includes('AI_DUBBING')
   const used30 = tokensFrom(d.last30Days, 'usedTokens', 'usedSeconds')
   const maxPerOrder = tokensFrom(d.effective, 'maxPoolTokensPerOrder', 'maxPoolSecondsPerOrder')
 
@@ -125,6 +132,7 @@ export function CompanyDetail() {
           </div>
         </div>
         <div className="spacer" />
+        <ProductBadges products={products} />
         <Badge tone={ORG_STATUS_TONE[d.status]}>{d.status}</Badge>
         <button className="btn" onClick={org.refetch} disabled={org.loading}>
           <IconRefresh />
@@ -171,8 +179,12 @@ export function CompanyDetail() {
       )}
 
       <div className="stat-grid section">
-        <MiniStat label="Tokens left (all)" value={formatNumber(tokensLeft)} hint={tokensLeft == null ? undefined : `${formatNumber(Math.floor(tokensLeft / 10))} minutes, pool + employees`} />
-        <MiniStat label="Company balance" value={formatNumber(pool)} hint="Not yet given to anyone" />
+        {dub && (
+          <MiniStat label="AI dubbing tokens left" value={formatNumber(d.dubbingTokensLeft ?? d.dubbingPoolTokens)} hint={`${formatNumber(Math.floor((d.dubbingTokensLeft ?? d.dubbingPoolTokens ?? 0) / 10))} minutes of video; ${formatNumber(d.dubbingPoolTokens)} not given to anyone yet`} />
+        )}
+        {live && (
+          <MiniStat label="Real-time tokens left" value={formatNumber(tokensLeft)} hint={`${formatNumber(Math.floor((tokensLeft ?? 0) / 10))} minutes; ${formatNumber(pool)} not given to anyone yet`} />
+        )}
         <MiniStat label="Seats" value={`${d.seatsUsed} / ${d.seats}`} hint="Invited + active employees" />
         <MiniStat label="Paid lifetime" value={formatCents(d.paidLifetimeCents)} hint={`${formatNumber(tokensFrom(d, 'tokensSoldLifetime', 'secondsSoldLifetime'))} tokens sold`} />
       </div>
@@ -181,13 +193,29 @@ export function CompanyDetail() {
         <div className="section-head">
           <h2>Last 30 days</h2>
           <div className="spacer" />
-          <Badge tone={d.last30Days.margin < 0.5 ? 'amber' : 'green'}>margin {formatMargin(d.last30Days.margin)}</Badge>
+          {live && <Badge tone={d.last30Days.margin < 0.5 ? 'amber' : 'green'}>real-time margin {formatMargin(d.last30Days.margin)}</Badge>}
         </div>
         <div className="prop-grid">
-          <Prop label="Used">{formatNumber(used30)} tokens</Prop>
-          <Prop label="Sessions">{formatNumber(d.last30Days.sessions)}</Prop>
-          <Prop label="Cost to us">{formatCents(d.last30Days.costCents)}</Prop>
-          <Prop label="Value at their price">{formatCents(d.last30Days.valueAtPriceCents)}</Prop>
+          {dub && d.dubbingLast30Days && (
+            <>
+              <Prop label="AI dubbing used">
+                {formatNumber(d.dubbingLast30Days.usedTokens)} tokens in {formatNumber(d.dubbingLast30Days.dubs)} dubs
+              </Prop>
+              <Prop label="AI dubbing value at their price">{formatCents(d.dubbingLast30Days.valueAtPriceCents)}</Prop>
+            </>
+          )}
+          {live ? (
+            <>
+              <Prop label="Real-time used">{formatNumber(used30)} tokens</Prop>
+              <Prop label="Real-time sessions">{formatNumber(d.last30Days.sessions)}</Prop>
+              <Prop label="Real-time cost to us">{formatCents(d.last30Days.costCents)}</Prop>
+              <Prop label="Real-time value at their price">{formatCents(d.last30Days.valueAtPriceCents)}</Prop>
+            </>
+          ) : (
+            <Prop label="Free real-time test">
+              {d.realtimeTestTokensLeft ? `${formatNumber(d.realtimeTestTokensLeft)} of 30 tokens left` : 'Used. It is given once.'}
+            </Prop>
+          )}
         </div>
       </div>
 
@@ -196,9 +224,19 @@ export function CompanyDetail() {
           <h2>Agreement</h2>
         </div>
         <div className="prop-grid">
-          <Prop label="Price (what they pay when buying)">
-            <span title={formatPricePerMinute(d.effective.pricePerMinuteCents)}>{formatHourly(d.effective.pricePerMinuteCents)}</span>{' '}
-            {d.pricePerMinuteCents == null && <Badge>default</Badge>}
+          <Prop label="Deal">
+            <ProductBadges products={products} />
+          </Prop>
+          <Prop label="AI dubbing price">{dub ? formatVideoPrice(d.dubbingPricePerMinuteCents) : 'Not in the deal'}</Prop>
+          <Prop label="Real-time price">
+            {live ? (
+              <>
+                <span title={formatPricePerMinute(d.effective.pricePerMinuteCents)}>{formatHourly(d.effective.pricePerMinuteCents)}</span>{' '}
+                {d.pricePerMinuteCents == null && <Badge>default</Badge>}
+              </>
+            ) : (
+              'Not in the deal'
+            )}
           </Prop>
           <Prop label="Max tokens per order">
             {formatNumber(d.maxTokensPerOrder ?? maxPerOrder)} {d.maxTokensPerOrder == null && <Badge>default</Badge>}
@@ -225,7 +263,8 @@ export function CompanyDetail() {
                 <th>Role</th>
                 <th>Status</th>
                 <th>Department</th>
-                <th>Tokens</th>
+                {dub && <th>AI dubbing</th>}
+                {live && <th>Real-time</th>}
                 <th />
               </tr>
             </thead>
@@ -243,7 +282,12 @@ export function CompanyDetail() {
                     <Badge tone={MEMBER_STATUS_TONE[m.status]}>{m.status}</Badge>
                   </td>
                   <td>{m.department || '—'}</td>
-                  <td>{formatNumber(tokensFrom(m, 'realtimeTokens', 'realtimeSeconds'))}</td>
+                  {dub && (
+                    <td title={m.role === 'OWNER' ? 'The company account dubs from the company balance' : undefined}>
+                      {m.role === 'OWNER' ? <span className="text-muted">Company balance</span> : formatNumber(m.dubbingTokens)}
+                    </td>
+                  )}
+                  {live && <td>{formatNumber(tokensFrom(m, 'realtimeTokens', 'realtimeSeconds'))}</td>}
                   <td className="actions nowrap">
                     {m.status !== 'DEACTIVATED' && !d.deletedAt && (
                       <button className="btn btn-icon" title="Adjust this employee's tokens" onClick={() => setAdjusting({ userId: m.userId })}>
@@ -287,6 +331,7 @@ export function CompanyDetail() {
               <tr>
                 <th>When</th>
                 <th>What</th>
+                <th>Balance</th>
                 <th>Change</th>
                 <th>Balance after</th>
                 <th>Note</th>
@@ -302,6 +347,7 @@ export function CompanyDetail() {
                       {relativeTime(p.createdAt)}
                     </td>
                     <td>{POOL_REASON_LABEL[p.reason] ?? p.reason}</td>
+                    <td>{p.wallet === 'DUB' ? 'AI dubbing' : 'Real-time'}</td>
                     <td className={delta < 0 ? 'text-warn' : ''}>{signedTokens(delta)}</td>
                     <td>{formatNumber(secondsToTokens(p.balance))}</td>
                     <td className="text-muted">{p.note || '—'}</td>
@@ -330,6 +376,7 @@ export function CompanyDetail() {
           orgId={d.id}
           orgName={d.name}
           members={d.members}
+          products={products}
           initialUserId={adjusting.userId}
           onClose={() => setAdjusting(null)}
           onDone={() => {
@@ -431,12 +478,18 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     taxId: org.taxId ?? '',
     billingEmail: org.billingEmail ?? '',
     price: org.pricePerMinuteCents == null ? '' : String(org.pricePerMinuteCents),
+    dubPrice: org.dubbingPricePerMinuteCents == null ? '' : String(org.dubbingPricePerMinuteCents),
     seats: String(org.seats),
     maxTokens: org.maxTokensPerOrder == null ? '' : String(org.maxTokensPerOrder),
     allowCard: org.allowCard,
     allowBankTransfer: org.allowBankTransfer,
     note: org.internalNote ?? '',
   })
+  const had = productsOf(org)
+  const [products, setProducts] = useState<OrgProduct[]>(had)
+  const live = products.includes('REALTIME')
+  const dub = products.includes('AI_DUBBING')
+  const removed = had.filter((p) => !products.includes(p))
   const save = useMutation((input: UpdateOrgInput) => endpoints.updateOrg(org.id, input))
   const { isSuperAdmin } = usePermissions()
   // The company signs in to its business panel with the owner's account.
@@ -445,6 +498,9 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
   const [showPassword, setShowPassword] = useState(false)
   const setPw = useMutation((pw: string) => endpoints.updateUser(owner!.userId, { password: pw }))
   const pending = save.pending || setPw.pending
+
+  /** ADMIN sets the first price of a product; after that only a super admin. */
+  const canPrice = (p: OrgProduct) => isSuperAdmin || !had.includes(p)
 
   /** "" means back to the global default (null), so it is a real change too. */
   const nullableInt = (v: string): number | null => (v.trim() ? Math.floor(Number(v)) : null)
@@ -456,8 +512,22 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     if (f.legalName.trim() !== (org.legalName ?? '')) patch.legalName = f.legalName.trim()
     if (f.taxId.trim() !== (org.taxId ?? '')) patch.taxId = f.taxId.trim()
     if (f.billingEmail.trim() !== (org.billingEmail ?? '')) patch.billingEmail = f.billingEmail.trim()
-    // Only a super admin changes an open company's price (the API refuses ADMIN).
-    if (isSuperAdmin && nullableInt(f.price) !== org.pricePerMinuteCents) patch.pricePerMinuteCents = nullableInt(f.price)
+    // A new product comes with its first price (ADMIN may do that). Changing a
+    // price that is set, or removing a product, is for a super admin.
+    if (products.length !== had.length || removed.length) patch.products = products
+    if (live && canPrice('REALTIME') && nullableInt(f.price) !== org.pricePerMinuteCents) patch.pricePerMinuteCents = nullableInt(f.price)
+    if (dub && canPrice('AI_DUBBING')) {
+      const cents = nullableInt(f.dubPrice)
+      if (!cents || cents < 1) {
+        toastError(new Error('Set the AI dubbing price per minute of video.'))
+        return
+      }
+      if (cents !== org.dubbingPricePerMinuteCents) patch.dubbingPricePerMinuteCents = cents
+    }
+    if (live && !had.includes('REALTIME') && !patch.pricePerMinuteCents) {
+      toastError(new Error('Set the real-time price per minute.'))
+      return
+    }
     if (Number(f.seats) !== org.seats) patch.seats = Math.floor(Number(f.seats))
     if (nullableInt(f.maxTokens) !== org.maxTokensPerOrder) patch.maxTokensPerOrder = nullableInt(f.maxTokens)
     if (f.allowCard !== org.allowCard) patch.allowCard = f.allowCard
@@ -488,7 +558,7 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     <Modal
       wide
       title={`Edit ${org.name}`}
-      subtitle="Only changed fields are sent. Only a super admin can change the price of an open company. ADMIN cannot go above the per-order cap."
+      subtitle="An admin can add a product with its first price. Only a super admin can change a price or remove a product."
       onClose={pending ? () => {} : onClose}
       footer={
         <>
@@ -517,18 +587,33 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
             <input className="input" type="email" value={f.billingEmail} onChange={(e) => setF({ ...f, billingEmail: e.target.value })} />
           </Field>
         </div>
+        <h3 style={{ margin: '14px 0 8px' }}>What is the deal for?</h3>
+        <DealPicker value={products} onChange={setProducts} locked={isSuperAdmin ? undefined : had} />
+        {removed.length > 0 && (
+          <InfoNote tone="warn" title={`This removes ${removed.map((p) => PRODUCT_LABEL[p]).join(' and ')} and deletes its price`}>
+            The company can no longer buy it and sees “Contact us” instead. Tokens it already has stay on the account.
+          </InfoNote>
+        )}
         <div className="form-grid">
+          {dub && (
+            <Field
+              label="AI dubbing price, cents per minute of video"
+              hint={`${formatVideoPrice(nullableInt(f.dubPrice))}${canPrice('AI_DUBBING') ? '' : '. Super admin only.'}`}
+            >
+              <input className="input" type="number" min={1} value={f.dubPrice} disabled={!canPrice('AI_DUBBING')} onChange={(e) => setF({ ...f, dubPrice: e.target.value })} placeholder="15" />
+            </Field>
+          )}
           <Field label="Seats" hint={`${org.seatsUsed} in use: cannot go lower`}>
             <input className="input" type="number" min={Math.max(1, org.seatsUsed)} value={f.seats} onChange={(e) => setF({ ...f, seats: e.target.value })} />
           </Field>
-          <Field
-            label="Price, cents per minute"
+          {live && <Field
+            label="Real-time price, cents per minute"
             hint={
-              !isSuperAdmin
+              !canPrice('REALTIME')
                 ? `${formatHourly(org.effective.pricePerMinuteCents)}. Super admin only.`
                 : price != null
                   ? `${formatHourly(price)}. Applies to the company's next purchases.`
-                  : 'Empty = global default'
+                  : had.includes('REALTIME') ? 'Empty = global default' : 'Required for a new product'
             }
           >
             <input
@@ -536,11 +621,11 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
               type="number"
               min={1}
               value={f.price}
-              disabled={!isSuperAdmin}
+              disabled={!canPrice('REALTIME')}
               onChange={(e) => setF({ ...f, price: e.target.value })}
-              placeholder="default"
+              placeholder={had.includes('REALTIME') ? 'default' : '25'}
             />
-          </Field>
+          </Field>}
           <Field label="Max tokens per order" hint="Empty = global default">
             <input className="input" type="number" min={1} value={f.maxTokens} onChange={(e) => setF({ ...f, maxTokens: e.target.value })} placeholder="default" />
           </Field>

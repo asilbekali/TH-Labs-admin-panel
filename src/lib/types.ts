@@ -47,7 +47,16 @@ export interface AuthResponse {
  * There is no pagination or search on that endpoint — it returns every user in
  * one payload, so the Users screen filters and pages client-side.
  */
+/** What a company can have a deal for. Also what a private account has used. */
+export type OrgProduct = 'REALTIME' | 'AI_DUBBING'
+
 export interface ApiUser {
+  /** B2C = a private account, B2B = the account of a company or its employee. List only. */
+  accountType?: 'B2C' | 'B2B'
+  /** Set for a B2B account. */
+  company?: { id: string; name: string; role: 'OWNER' | 'MEMBER' } | null
+  /** B2B: the company's deal. B2C: what the person has used so far. */
+  products?: OrgProduct[]
   id: number
   email: string
   name: string
@@ -720,7 +729,14 @@ export interface OrgListItem {
   owner: { userId: number; name: string | null; email: string } | null
   seatsUsed: number
   seats: number
-  pricePerMinuteCents: number
+  /** The deal. Missing on an older API, which sold companies real-time only. */
+  products?: OrgProduct[]
+  /** Real-time price; null without a real-time deal. */
+  pricePerMinuteCents: number | null
+  dubbingPricePerMinuteCents?: number | null
+  dubbingPoolTokens?: number
+  /** Company balance plus what employees hold. */
+  dubbingTokensLeft?: number
   /** True when this company has a negotiated price, not the global default. */
   customPrice: boolean
   /** Seconds — see the note above. */
@@ -742,6 +758,7 @@ export interface OrgListQuery {
   limit?: number
   q?: string
   status?: OrgStatus
+  product?: OrgProduct
 }
 
 export interface OrgMemberRow {
@@ -753,6 +770,8 @@ export interface OrgMemberRow {
   department: string | null
   realtimeTokens?: number
   realtimeSeconds?: number
+  /** AI dubbing tokens this employee has. */
+  dubbingTokens?: number
 }
 
 export interface OrgOrderSummary {
@@ -762,6 +781,8 @@ export interface OrgOrderSummary {
   label: string
   status: OrgOrderStatus
   method: OrgPaymentMethod | null
+  /** 'dub' = AI dubbing tokens. */
+  wallet?: 'realtime' | 'dub'
   pricePerMinuteCents: number
   totalTokens?: number
   totalSeconds?: number
@@ -798,6 +819,8 @@ export interface AdminOrderQuery {
 
 export interface OrgPoolEntry {
   id: string
+  /** Which company balance moved. */
+  wallet?: 'REALTIME' | 'DUB'
   /** Seconds, signed — not converted by the interceptor. */
   delta: number
   /** Seconds. */
@@ -818,6 +841,14 @@ export interface OrgDetail {
   country: string
   billingEmail: string | null
   status: OrgStatus
+  products?: OrgProduct[]
+  dubbingPricePerMinuteCents?: number | null
+  dubbingPoolTokens?: number
+  /** Company balance plus what employees hold. */
+  dubbingTokensLeft?: number
+  /** Free real-time test left; companies with AI dubbing only. */
+  realtimeTestTokensLeft?: number
+  dubbingLast30Days?: { usedTokens: number; dubs: number; valueAtPriceCents: number }
   /** Null = the global default; `effective.pricePerMinuteCents` is what applies. */
   pricePerMinuteCents: number | null
   seats: number
@@ -834,7 +865,7 @@ export interface OrgDetail {
   createdAt: string
   updatedAt: string
   effective: {
-    pricePerMinuteCents: number
+    pricePerMinuteCents: number | null
     maxPoolTokensPerOrder?: number
     maxPoolSecondsPerOrder?: number
   }
@@ -871,8 +902,12 @@ export interface CreateOrgInput {
   }
   owner: { name: string; email: string }
   agreement: {
-    /** Required: what this company pays per minute when it buys in its business panel. */
-    pricePerMinuteCents: number
+    products: OrgProduct[]
+    /** Real-time price per minute. Required with REALTIME. */
+    pricePerMinuteCents?: number
+    /** AI dubbing price per minute of video. Required with AI_DUBBING. */
+    dubbingPricePerMinuteCents?: number
+    pilotDubbingTokens?: number
     seats: number
     maxTokensPerOrder?: number
     allowCard: boolean
@@ -890,6 +925,9 @@ export interface CreateOrgResult {
 }
 
 export interface UpdateOrgInput {
+  /** Adding one needs its price; removing one (SUPERADMIN) deletes its price. */
+  products?: OrgProduct[]
+  dubbingPricePerMinuteCents?: number
   name?: string
   legalName?: string
   taxId?: string
@@ -905,6 +943,8 @@ export interface UpdateOrgInput {
 }
 
 export interface AdjustInput {
+  /** Which tokens; userId null = the company balance. */
+  wallet?: 'realtime' | 'dub'
   /** Employee userId, or null for the company pool. */
   userId: number | null
   /** Signed tokens. ADMIN: at most ±9,000 per call. */
@@ -915,6 +955,7 @@ export interface AdjustInput {
 export interface B2bSettings {
   defaultPricePerMinuteCents: number
   adminPriceFloorCents: number
+  adminDubbingPriceFloorCents?: number
   costPerMinuteMilliCents: number
   maxTokensPerOrder: number
   stepTokens: number
@@ -931,6 +972,7 @@ export type UpdateB2bSettingsInput = Partial<
     B2bSettings,
     | 'defaultPricePerMinuteCents'
     | 'adminPriceFloorCents'
+    | 'adminDubbingPriceFloorCents'
     | 'costPerMinuteMilliCents'
     | 'maxTokensPerOrder'
     | 'stepTokens'
@@ -947,6 +989,8 @@ export const ADMIN_ADJUST_LIMIT_TOKENS = 9_000
 /* -------------------------------------------------------------------------- */
 
 export type PromoScope = 'B2C' | 'B2B' | 'ALL'
+/** Which product a code discounts. */
+export type PromoProduct = 'ALL' | 'REALTIME' | 'AI_DUBBING'
 
 export interface PromoCode {
   id: string
@@ -954,6 +998,8 @@ export interface PromoCode {
   code: string
   percentOff: number
   scope: PromoScope
+  /** Missing on an older API: works on everything. */
+  product?: PromoProduct
   /** null = unlimited. */
   maxRedemptions: number | null
   perBuyerLimit: number
@@ -988,6 +1034,7 @@ export interface CreatePromoInput {
   code: string
   percentOff: number
   scope?: PromoScope
+  product?: PromoProduct
   maxRedemptions?: number
   perBuyerLimit?: number
   startsAt?: string

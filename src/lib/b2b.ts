@@ -1,4 +1,21 @@
-import type { OrgMemberStatus, OrgOrderStatus, OrgStatus } from './types'
+import type { OrgMemberStatus, OrgOrderStatus, OrgProduct, OrgStatus } from './types'
+
+export const PRODUCT_LABEL: Record<OrgProduct, string> = {
+  REALTIME: 'Real-time dubbing',
+  AI_DUBBING: 'AI dubbing',
+}
+
+/** A company's deal. An older API sends none: it sold real-time only. */
+export function productsOf(org: { products?: OrgProduct[] }): OrgProduct[] {
+  return org.products ?? ['REALTIME']
+}
+
+/** "$0.15/min of video · $9.00/hour of video" */
+export function formatVideoPrice(cents: number | null | undefined): string {
+  if (typeof cents !== 'number') return '—'
+  const usd = (c: number) => (c / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
+  return `${usd(cents)}/min of video · ${usd(cents * 60)}/hour of video`
+}
 
 /**
  * B2B units. The API stores real-time wallets in seconds and shows companies
@@ -106,6 +123,7 @@ export const POOL_REASON_LABEL: Record<string, string> = {
   MOVE_FROM_MEMBER: 'Taken back from employee',
   ADMIN_ADJUSTMENT: 'Staff adjustment',
   REFUND: 'Refund',
+  DUB_SPEND: 'Video dubbed',
 }
 
 /** Mark-paid applies to bank transfers that are awaiting payment or expired. */

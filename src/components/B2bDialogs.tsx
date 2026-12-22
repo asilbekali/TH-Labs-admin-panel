@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { endpoints } from '../lib/api'
 import { useMutation } from '../lib/useApi'
 import { formatCents, formatNumber } from '../lib/format'
-import { signedTokens, tokensFrom } from '../lib/b2b'
-import type { OrgMemberRow, OrgOrderSummary } from '../lib/types'
+import { PRODUCT_LABEL, signedTokens, tokensFrom } from '../lib/b2b'
+import type { OrgMemberRow, OrgOrderSummary, OrgProduct } from '../lib/types'
 import { ADMIN_ADJUST_LIMIT_TOKENS } from '../lib/types'
 import { useAuth } from '../auth/AuthContext'
 import { Modal } from './Modal'
@@ -171,6 +171,7 @@ export function AdjustDialog({
   orgId,
   orgName,
   members,
+  products,
   initialUserId = null,
   onClose,
   onDone,
@@ -178,6 +179,7 @@ export function AdjustDialog({
   orgId: string
   orgName: string
   members: OrgMemberRow[]
+  products: OrgProduct[]
   /** Preselect an employee; null = the company pool. */
   initialUserId?: number | null
   onClose: () => void
@@ -185,7 +187,27 @@ export function AdjustDialog({
 }) {
   const { isSuperAdmin } = useAuth()
   const { toast, toastError } = useToast()
-  const [target, setTarget] = useState<string>(initialUserId == null ? 'pool' : String(initialUserId))
+  // Every balance that can be corrected, as "dub:pool" or "realtime:42".
+  const targets = products.flatMap((product) => {
+    const wallet = product === 'AI_DUBBING' ? ('dub' as const) : ('realtime' as const)
+    return [
+      { key: `${wallet}:pool`, wallet, userId: null, label: `${PRODUCT_LABEL[product]} · company balance (not given to anyone)`, short: `${PRODUCT_LABEL[product]}, company balance` },
+      ...members
+        // The company account dubs straight from the company balance.
+        .filter((m) => m.status !== 'DEACTIVATED' && (wallet === 'realtime' || m.role !== 'OWNER'))
+        .map((m) => ({
+          key: `${wallet}:${m.userId}`,
+          wallet,
+          userId: m.userId,
+          label: `${PRODUCT_LABEL[product]} · ${m.name || m.email} · ${m.email} · ${formatNumber(wallet === 'dub' ? m.dubbingTokens : tokensFrom(m, 'realtimeTokens', 'realtimeSeconds'))} tokens`,
+          short: `${m.email}, ${PRODUCT_LABEL[product]}`,
+        })),
+    ]
+  })
+  const [targetKey, setTarget] = useState<string>(
+    () => targets.find((x) => x.userId === initialUserId)?.key ?? targets[0]?.key ?? '',
+  )
+  const target = targets.find((x) => x.key === targetKey)
   const [direction, setDirection] = useState<'add' | 'remove'>('add')
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
@@ -193,22 +215,22 @@ export function AdjustDialog({
 
   const adjust = useMutation(() =>
     endpoints.adjustOrg(orgId, {
-      userId: target === 'pool' ? null : Number(target),
+      wallet: target?.wallet ?? 'realtime',
+      userId: target?.userId ?? null,
       tokens: direction === 'add' ? tokens : -tokens,
       reason: reason.trim(),
     }),
   )
 
   const overLimit = !isSuperAdmin && tokens > ADMIN_ADJUST_LIMIT_TOKENS
-  const selected = members.find((m) => String(m.userId) === target)
-  const valid = tokens > 0 && reason.trim().length > 0 && !overLimit
+  const valid = !!target && tokens > 0 && reason.trim().length > 0 && !overLimit
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!valid) return
     try {
       const r = await adjust.mutate()
-      const where = target === 'pool' ? 'company balance' : (selected?.email ?? 'employee')
+      const where = target?.short ?? 'employee'
       const after = typeof r?.balanceTokens === 'number' ? `, now ${formatNumber(r.balanceTokens)}` : ''
       toast(`${signedTokens(direction === 'add' ? tokens : -tokens)} → ${where}${after}`)
       onDone()
@@ -241,16 +263,12 @@ export function AdjustDialog({
     >
       <form id="adjust-form" onSubmit={onSubmit}>
         <Field label="Where">
-          <select className="select" value={target} onChange={(e) => setTarget(e.target.value)}>
-            <option value="pool">Company balance (pool)</option>
-            {members
-              .filter((m) => m.status !== 'DEACTIVATED')
-              .map((m) => (
-                <option key={m.userId} value={String(m.userId)}>
-                  {m.name || m.email} · {m.email} ·{' '}
-                  {formatNumber(tokensFrom(m, 'realtimeTokens', 'realtimeSeconds'))} tokens
-                </option>
-              ))}
+          <select className="select" value={targetKey} onChange={(e) => setTarget(e.target.value)}>
+            {targets.map((x) => (
+              <option key={x.key} value={x.key}>
+                {x.label}
+              </option>
+            ))}
           </select>
         </Field>
         <div className="form-grid">

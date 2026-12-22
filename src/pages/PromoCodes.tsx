@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { endpoints, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
 import { formatCents, formatDate, formatDateTime, formatNumber, relativeTime } from '../lib/format'
-import type { CreatePromoInput, PromoCode, PromoScope, UpdatePromoInput } from '../lib/types'
+import type { CreatePromoInput, PromoCode, PromoProduct, PromoScope, UpdatePromoInput } from '../lib/types'
 import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import {
@@ -20,6 +20,12 @@ const SCOPE_LABEL: Record<PromoScope, string> = {
   B2C: 'Private buyers',
   B2B: 'Companies',
   ALL: 'Everyone',
+}
+
+const PRODUCT_LABEL: Record<PromoProduct, string> = {
+  ALL: 'Both products',
+  AI_DUBBING: 'AI dubbing',
+  REALTIME: 'Real-time dubbing',
 }
 
 /** Where a code stands right now, from the same rules the API checks. */
@@ -66,7 +72,7 @@ export function PromoCodes() {
   return (
     <>
       <p className="page-intro">
-        Percent-off codes (1–90%) for private real-time buyers, companies, or both. A use is counted when the payment
+        Percent-off codes (1–90%) for AI dubbing, real-time dubbing or both, and for private buyers, companies or both. A use is counted when the payment
         is granted. A code's text and percent never change once created; turn it off and create a new one instead.
         Discount given so far: <strong>{formatCents(totalGiven)}</strong>.
       </p>
@@ -117,7 +123,10 @@ export function PromoCodes() {
                         {p.note && <div className="cell-user-email">{p.note}</div>}
                       </td>
                       <td>{p.percentOff}%</td>
-                      <td>{SCOPE_LABEL[p.scope]}</td>
+                      <td>
+                        {PRODUCT_LABEL[p.product ?? 'ALL']}
+                        <div className="cell-user-email">{SCOPE_LABEL[p.scope]}</div>
+                      </td>
                       <td className="nowrap">
                         {formatNumber(p.used ?? 0)} / {p.maxRedemptions == null ? '∞' : formatNumber(p.maxRedemptions)}
                         <div className="cell-user-email">{p.perBuyerLimit} per buyer</div>
@@ -190,6 +199,7 @@ function CreatePromoModal({ onClose, onDone }: { onClose: () => void; onDone: ()
     code: '',
     percentOff: '20',
     scope: 'ALL' as PromoScope,
+    product: 'ALL' as PromoProduct,
     maxRedemptions: '',
     perBuyerLimit: '1',
     startsAt: '',
@@ -210,6 +220,7 @@ function CreatePromoModal({ onClose, onDone }: { onClose: () => void; onDone: ()
       code,
       percentOff: pct,
       scope: f.scope,
+      product: f.product,
       perBuyerLimit: Math.max(1, Math.floor(Number(f.perBuyerLimit) || 1)),
     }
     if (f.maxRedemptions.trim()) input.maxRedemptions = Math.floor(Number(f.maxRedemptions))
@@ -250,7 +261,16 @@ function CreatePromoModal({ onClose, onDone }: { onClose: () => void; onDone: ()
           <Field label="Percent off" error={f.percentOff && !pctOk ? '1 to 90' : undefined}>
             <input className="input" type="number" min={1} max={90} required value={f.percentOff} onChange={(e) => setF({ ...f, percentOff: e.target.value })} />
           </Field>
-          <Field label="For">
+          <Field label="Product" hint="What the discount works on">
+            <select className="select" value={f.product} onChange={(e) => setF({ ...f, product: e.target.value as PromoProduct })}>
+              {(Object.keys(PRODUCT_LABEL) as PromoProduct[]).map((p) => (
+                <option key={p} value={p}>
+                  {PRODUCT_LABEL[p]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Buyers">
             <select className="select" value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value as PromoScope })}>
               {(Object.keys(SCOPE_LABEL) as PromoScope[]).map((s) => (
                 <option key={s} value={s}>
@@ -326,7 +346,7 @@ function EditPromoModal({ promo, onClose, onDone }: { promo: PromoCode; onClose:
   return (
     <Modal
       title={`Edit ${promo.code}`}
-      subtitle={`${promo.percentOff}% off · ${SCOPE_LABEL[promo.scope]}. These two never change.`}
+      subtitle={`${promo.percentOff}% off · ${PRODUCT_LABEL[promo.product ?? 'ALL']} · ${SCOPE_LABEL[promo.scope]}. These never change.`}
       onClose={save.pending ? () => {} : onClose}
       footer={
         <>

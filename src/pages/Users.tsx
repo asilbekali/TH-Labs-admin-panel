@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { endpoints, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
 import {
@@ -14,6 +14,7 @@ import type {
   ApiUser,
   CreateUserInput,
   GiftCreditsInput,
+  OrgProduct,
   Role,
   UpdateUserInput,
   Wallet,
@@ -23,7 +24,9 @@ import { useAuth } from '../auth/AuthContext'
 import { GuardedIconButton, usePermissions } from '../auth/permissions'
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
+import { ProductBadges } from '../components/DealPicker'
 import {
+  Badge,
   EmptyState,
   ErrorState,
   Field,
@@ -55,6 +58,8 @@ export function Users() {
 
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'ALL' | Role>('ALL')
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'B2C' | 'B2B'>('ALL')
+  const [productFilter, setProductFilter] = useState<'ALL' | OrgProduct | 'BOTH'>('ALL')
   const [sortKey, setSortKey] = useState<SortKey>('createdAt')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [page, setPage] = useState(1)
@@ -76,6 +81,9 @@ export function Users() {
 
     const matched = rows.filter((u) => {
       if (roleFilter !== 'ALL' && u.role !== roleFilter) return false
+      if (typeFilter !== 'ALL' && (u.accountType ?? 'B2C') !== typeFilter) return false
+      if (productFilter === 'BOTH' && (u.products?.length ?? 0) < 2) return false
+      if (productFilter !== 'ALL' && productFilter !== 'BOTH' && !u.products?.includes(productFilter)) return false
       if (!q) return true
       return (
         String(u.name ?? '').toLowerCase().includes(q) ||
@@ -94,7 +102,7 @@ export function Users() {
       if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir
       return String(av ?? '').localeCompare(String(bv ?? '')) * dir
     })
-  }, [users.data, search, roleFilter, sortKey, sortDir])
+  }, [users.data, search, roleFilter, typeFilter, productFilter, sortKey, sortDir])
 
   const pageCount = Math.ceil(filtered.length / pageSize)
   const safePage = Math.min(page, Math.max(pageCount, 1))
@@ -171,6 +179,45 @@ export function Users() {
           ))}
         </select>
 
+        <select
+          className="select"
+          style={{ width: 'auto' }}
+          value={productFilter}
+          onChange={(e) => {
+            setProductFilter(e.target.value as typeof productFilter)
+            setPage(1)
+          }}
+          aria-label="Filter by product"
+        >
+          <option value="ALL">All products</option>
+          <option value="AI_DUBBING">AI dubbing</option>
+          <option value="REALTIME">Real-time dubbing</option>
+          <option value="BOTH">Both</option>
+        </select>
+
+        <div className="segmented" role="tablist" aria-label="Account type">
+          {(
+            [
+              ['ALL', 'All'],
+              ['B2C', 'Private (B2C)'],
+              ['B2B', 'Company (B2B)'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={typeFilter === key}
+              className={typeFilter === key ? 'on' : ''}
+              onClick={() => {
+                setTypeFilter(key)
+                setPage(1)
+              }}
+            >
+              {label} {users.data ? formatNumber(key === 'ALL' ? users.data.length : users.data.filter((u) => (u.accountType ?? 'B2C') === key).length) : ''}
+            </button>
+          ))}
+        </div>
+
         <div className="spacer" />
 
         <button className="btn" onClick={users.refetch} disabled={users.loading}>
@@ -196,6 +243,8 @@ export function Users() {
                   {sortHead('name', 'User')}
                   {sortHead('id', 'ID')}
                   {sortHead('role', 'Role')}
+                  <th>Account</th>
+                  <th title="Company: what its deal covers. Private: what the person has used.">Uses</th>
                   <th title="AI-dubbing tokens">Dub tokens</th>
                   <th title="Bought real-time dubbing time">Real-time</th>
                   {sortHead('createdAt', 'Joined')}
@@ -217,6 +266,24 @@ export function Users() {
                     <td className="mono">{String(u.id)}</td>
                     <td>
                       <RoleBadge role={u.role} />
+                    </td>
+                    <td className="nowrap">
+                      {u.accountType === 'B2B' ? (
+                        <>
+                          <Badge tone="violet">B2B</Badge>
+                          {u.company && (
+                            <div className="cell-user-email">
+                              <Link to={`/companies/${u.company.id}`}>{u.company.name}</Link>
+                              {u.company.role === 'OWNER' ? ' · owner' : ''}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <Badge>B2C</Badge>
+                      )}
+                    </td>
+                    <td>
+                      <ProductBadges products={u.products ?? []} empty={<span className="text-faint">nothing yet</span>} />
                     </td>
                     <td className="nowrap">
                       {formatNumber(dubTokensOf(u) ?? undefined)}
@@ -306,10 +373,10 @@ export function Users() {
 
             {!visible.length && (
               <EmptyState
-                title={filtered.length === 0 && (search || roleFilter !== 'ALL') ? 'No matches' : 'No users yet'}
+                title={filtered.length === 0 && (search || roleFilter !== 'ALL' || typeFilter !== 'ALL' || productFilter !== 'ALL') ? 'No matches' : 'No users yet'}
                 message={
-                  search || roleFilter !== 'ALL'
-                    ? 'Try a different search term or role filter.'
+                  search || roleFilter !== 'ALL' || typeFilter !== 'ALL' || productFilter !== 'ALL'
+                    ? 'Try a different search term or filter.'
                     : 'Users will appear here once people register.'
                 }
               />
@@ -405,6 +472,7 @@ export function Users() {
 
 function CreateUserModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { toast, toastError } = useToast()
+  const navigate = useNavigate()
   const [form, setForm] = useState<CreateUserInput>({ name: '', email: '', password: '' })
   const create = useMutation((input: CreateUserInput) => endpoints.createUser(input))
 
@@ -427,8 +495,8 @@ function CreateUserModal({ onClose, onDone }: { onClose: () => void; onDone: () 
 
   return (
     <Modal
-      title="New user"
-      subtitle="Registers a standard USER account via POST /v1/users/create-user."
+      title="New account"
+      subtitle="A private person, or a company with its own deal and price?"
       onClose={onClose}
       footer={
         <>
@@ -447,6 +515,22 @@ function CreateUserModal({ onClose, onDone }: { onClose: () => void; onDone: () 
         </>
       }
     >
+      <div className="deal-picker" role="radiogroup" aria-label="Account type">
+        <button type="button" role="radio" aria-checked className="deal-choice on">
+          <span className="deal-dot" aria-hidden />
+          <span>
+            <strong>Private (B2C)</strong>
+            <small>One person. Buys at the public price, both products.</small>
+          </span>
+        </button>
+        <button type="button" role="radio" aria-checked={false} className="deal-choice" onClick={() => navigate('/companies?new=1')}>
+          <span className="deal-dot" aria-hidden />
+          <span>
+            <strong>Company (B2B)</strong>
+            <small>Next: AI dubbing, real-time dubbing or both, and the price.</small>
+          </span>
+        </button>
+      </div>
       <form id="create-user-form" onSubmit={onSubmit}>
         <Field label="Full name">
           <input

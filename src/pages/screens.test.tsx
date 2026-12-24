@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { setAccessToken } from '../lib/api'
@@ -296,25 +296,6 @@ describe('billing screen', () => {
     await waitFor(() => expect(screen.getByText('1 plan(s) need a price')).toBeTruthy())
     expect(screen.getAllByText(/PRO\/MONTHLY/).length).toBeGreaterThan(0)
     expect(screen.getByText('Needs a price')).toBeTruthy()
-  })
-
-  it('splits packs by wallet and shows priced packs as on sale', async () => {
-    await open('/billing')
-
-    await waitFor(() =>
-      expect(screen.getByText('Real-time dubbing · minute packs')).toBeTruthy(),
-    )
-    expect(screen.getByText('AI dubbing · token packs')).toBeTruthy()
-
-    // Each slug lands in its own wallet's table, and a priced pack is on sale
-    // even though the API's own `configured` says otherwise.
-    const rtRow = screen.getByText('realtime_10').closest('tr')!
-    expect(within(rtRow).getByText('On sale')).toBeTruthy()
-    const dubRow = screen.getByText('pack_240', { selector: '.mono' }).closest('tr')!
-    expect(within(dubRow).getByText('On sale')).toBeTruthy()
-    expect(dubRow.closest('.section')!.textContent).toContain('token packs')
-
-    expect(screen.getByText('Real-time minutes are on sale')).toBeTruthy()
   })
 
   it('edits a plan by price and tokens only', async () => {

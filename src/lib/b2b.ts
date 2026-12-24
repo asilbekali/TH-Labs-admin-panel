@@ -124,6 +124,8 @@ export const POOL_REASON_LABEL: Record<string, string> = {
   ADMIN_ADJUSTMENT: 'Staff adjustment',
   REFUND: 'Refund',
   DUB_SPEND: 'Video dubbed',
+  LIVE_SPEND: 'Live session by the owner',
+  LIVE_UNUSED: 'Unused live time returned',
 }
 
 /** Mark-paid applies to bank transfers that are awaiting payment or expired. */
@@ -159,4 +161,13 @@ export function generatePassword(length = 14): string {
   const at = Math.floor(Math.random() * length)
   chars.splice(at, 0, pick(PW_SYMBOLS))
   return chars.join('')
+}
+
+export const TOKENS_PER_HOUR = 600
+
+/** What agreed hours mean for the company, under the field where staff type them. */
+export function agreedHoursHint(agreed: number | null | undefined, priceCents: number | null | undefined): string {
+  if (!agreed) return 'Optional. Every purchase must then cover at least these hours.'
+  const money = priceCents ? `, ${((agreed * 60 * priceCents) / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD' })}` : ''
+  return `Every purchase is at least ${agreed.toLocaleString()} hours (${(agreed * TOKENS_PER_HOUR).toLocaleString()} tokens${money}). To buy less, the company asks you first.`
 }

@@ -2432,3 +2432,20 @@ table.data td {
   padding: 0 14px;
   white-space: nowrap;
 }
+
+/* Phones: nothing wider than the screen. The status badge lives in the Dashboard too. */
+@media (max-width: 600px) {
+  .topbar-title { font-size: 19px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-actions .badge { display: none; }
+  .toolbar .segmented { flex: 0 1 auto; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .toolbar .segmented button { flex: none; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat { padding: 16px; }
+  .stat-value { font-size: clamp(18px, 5.6vw, 26px); overflow-wrap: anywhere; }
+  .cc-hello { min-width: 0; }
+  .cc-hello h2 { font-size: 30px; line-height: 36px; overflow-wrap: anywhere; }
+  .cc-hero { grid-template-columns: minmax(0, 1fr); padding: 20px; }
+  .cc-systems { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .cc-sys-text { min-width: 0; }
+  .stat-icon { flex: none; }
+}

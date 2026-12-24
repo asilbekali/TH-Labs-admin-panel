@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { endpoints, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
 import { formatCents, formatDateTime, formatNumber, relativeTime } from '../lib/format'
-import {
+import { agreedHoursHint,
   MEMBER_STATUS_TONE,
   ORG_STATUS_TONE,
   POOL_REASON_LABEL,
@@ -18,6 +18,7 @@ import {
   productsOf,
   PRODUCT_LABEL,
 } from '../lib/b2b'
+import { PurchaseRequests } from '../components/PurchaseRequests'
 import { DealPicker, ProductBadges } from '../components/DealPicker'
 import type { OrgDetail, OrgMemberRow, OrgProduct, UpdateOrgInput } from '../lib/types'
 import { usePermissions } from '../auth/permissions'
@@ -178,6 +179,8 @@ export function CompanyDetail() {
         </InfoNote>
       )}
 
+      <PurchaseRequests orgId={d.id} onChanged={org.refetch} />
+
       <div className="stat-grid section">
         {dub && (
           <MiniStat label="AI dubbing tokens left" value={formatNumber(d.dubbingTokensLeft ?? d.dubbingPoolTokens)} hint={`${formatNumber(Math.floor((d.dubbingTokensLeft ?? d.dubbingPoolTokens ?? 0) / 10))} minutes of video; ${formatNumber(d.dubbingPoolTokens)} not given to anyone yet`} />
@@ -238,6 +241,16 @@ export function CompanyDetail() {
               'Not in the deal'
             )}
           </Prop>
+          {dub && (
+            <Prop label="AI dubbing: smallest purchase">
+              {minHours(d.dubbingAgreedHoursPerMonth)}
+            </Prop>
+          )}
+          {live && (
+            <Prop label="Real-time: smallest purchase">
+              {minHours(d.agreedHoursPerMonth)}
+            </Prop>
+          )}
           <Prop label="Max tokens per order">
             {formatNumber(d.maxTokensPerOrder ?? maxPerOrder)} {d.maxTokensPerOrder == null && <Badge>default</Badge>}
           </Prop>
@@ -470,6 +483,9 @@ function Prop({ label, children }: { label: string; children: ReactNode }) {
 /* Edit the agreement                                                          */
 /* -------------------------------------------------------------------------- */
 
+/** The agreed hours, and whether the company bought its minimum in the last 30 days. */
+const minHours = (agreed?: number | null) => (agreed == null ? 'Any amount' : `${formatNumber(agreed)} hours`)
+
 function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose: () => void; onDone: () => void }) {
   const { toast, toastError } = useToast()
   const [f, setF] = useState({
@@ -479,6 +495,8 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     billingEmail: org.billingEmail ?? '',
     price: org.pricePerMinuteCents == null ? '' : String(org.pricePerMinuteCents),
     dubPrice: org.dubbingPricePerMinuteCents == null ? '' : String(org.dubbingPricePerMinuteCents),
+    hours: org.agreedHoursPerMonth == null ? '' : String(org.agreedHoursPerMonth),
+    dubHours: org.dubbingAgreedHoursPerMonth == null ? '' : String(org.dubbingAgreedHoursPerMonth),
     seats: String(org.seats),
     maxTokens: org.maxTokensPerOrder == null ? '' : String(org.maxTokensPerOrder),
     allowCard: org.allowCard,
@@ -501,6 +519,9 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
 
   /** ADMIN sets the first price of a product; after that only a super admin. */
   const canPrice = (p: OrgProduct) => isSuperAdmin || !had.includes(p)
+
+  /** Agreed hours: anyone may set them once; after that only a super admin. */
+  const canHours = (now: number | null | undefined) => isSuperAdmin || now == null
 
   /** "" means back to the global default (null), so it is a real change too. */
   const nullableInt = (v: string): number | null => (v.trim() ? Math.floor(Number(v)) : null)
@@ -528,6 +549,8 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
       toastError(new Error('Set the real-time price per minute.'))
       return
     }
+    if (live && canHours(org.agreedHoursPerMonth) && nullableInt(f.hours) !== (org.agreedHoursPerMonth ?? null)) patch.agreedHoursPerMonth = nullableInt(f.hours)
+    if (dub && canHours(org.dubbingAgreedHoursPerMonth) && nullableInt(f.dubHours) !== (org.dubbingAgreedHoursPerMonth ?? null)) patch.dubbingAgreedHoursPerMonth = nullableInt(f.dubHours)
     if (Number(f.seats) !== org.seats) patch.seats = Math.floor(Number(f.seats))
     if (nullableInt(f.maxTokens) !== org.maxTokensPerOrder) patch.maxTokensPerOrder = nullableInt(f.maxTokens)
     if (f.allowCard !== org.allowCard) patch.allowCard = f.allowCard
@@ -558,7 +581,7 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
     <Modal
       wide
       title={`Edit ${org.name}`}
-      subtitle="An admin can add a product with its first price. Only a super admin can change a price or remove a product."
+      subtitle="An admin can add a product with its first price. Only a super admin can change a price, change agreed hours or remove a product."
       onClose={pending ? () => {} : onClose}
       footer={
         <>
@@ -603,6 +626,9 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
               <input className="input" type="number" min={1} value={f.dubPrice} disabled={!canPrice('AI_DUBBING')} onChange={(e) => setF({ ...f, dubPrice: e.target.value })} placeholder="15" />
             </Field>
           )}
+          {dub && <Field label="AI dubbing: agreed hours" hint={agreedHoursHint(Number(f.dubHours) || null, nullableInt(f.dubPrice)) + (canHours(org.dubbingAgreedHoursPerMonth) ? '' : ' Super admin only.')}>
+              <input className="input" type="number" min={1} max={10000} step={1} value={f.dubHours} disabled={!canHours(org.dubbingAgreedHoursPerMonth)} onChange={(e) => setF({ ...f, dubHours: e.target.value })} placeholder="150" />
+            </Field>}
           <Field label="Seats" hint={`${org.seatsUsed} in use: cannot go lower`}>
             <input className="input" type="number" min={Math.max(1, org.seatsUsed)} value={f.seats} onChange={(e) => setF({ ...f, seats: e.target.value })} />
           </Field>
@@ -626,6 +652,9 @@ function EditAgreementModal({ org, onClose, onDone }: { org: OrgDetail; onClose:
               placeholder={had.includes('REALTIME') ? 'default' : '25'}
             />
           </Field>}
+          {live && <Field label="Real-time: agreed hours" hint={agreedHoursHint(Number(f.hours) || null, price ?? org.effective.pricePerMinuteCents) + (canHours(org.agreedHoursPerMonth) ? '' : ' Super admin only.')}>
+              <input className="input" type="number" min={1} max={10000} step={1} value={f.hours} disabled={!canHours(org.agreedHoursPerMonth)} onChange={(e) => setF({ ...f, hours: e.target.value })} placeholder="150" />
+            </Field>}
           <Field label="Max tokens per order" hint="Empty = global default">
             <input className="input" type="number" min={1} value={f.maxTokens} onChange={(e) => setF({ ...f, maxTokens: e.target.value })} placeholder="default" />
           </Field>

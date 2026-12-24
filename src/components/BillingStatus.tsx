@@ -1,11 +1,8 @@
 import { formatNumber } from '../lib/format'
 import {
-  packIsWired,
   planIsWired,
-  walletOf,
   type BillingOverview,
   type BillingPlan,
-  type CreditPack,
 } from '../lib/types'
 import { Badge, ErrorState, StatusRow } from './ui'
 import { IconRefresh } from './icons'
@@ -18,7 +15,7 @@ import { IconRefresh } from './icons'
  * Can people buy right now? Every payment goes through Octo Bank: the API
  * asks Octo for an amount and Octo creates and settles the transaction. The
  * team does not run Octo, so this card checks only what admins control —
- * that each plan and pack has a price Octo can charge — and passes on anything
+ * that each plan has a price Octo can charge — and passes on anything
  * the API reports about Octo for the developers.
  */
 export function BillingStatus({
@@ -27,7 +24,6 @@ export function BillingStatus({
   error,
   onRetry,
   plans = null,
-  packs = null,
 }: {
   data: BillingOverview | null
   loading: boolean
@@ -35,8 +31,6 @@ export function BillingStatus({
   onRetry: () => void
   /** The plan list; null while loading or where the screen does not load it. */
   plans?: BillingPlan[] | null
-  /** Every pack, both wallets; null while loading or not loaded. */
-  packs?: CreditPack[] | null
 }) {
   if (loading) {
     return <div className="skeleton" style={{ height: 150, marginBottom: 20 }} />
@@ -49,12 +43,8 @@ export function BillingStatus({
 
   const activePlans = (plans ?? []).filter((p) => p.sellable && p.active)
   const unpricedPlans = activePlans.filter((p) => !planIsWired(p))
-  const activePacks = (packs ?? []).filter((p) => p.active)
-  const unpricedPacks = activePacks.filter((p) => !packIsWired(p))
-  const minutesOnSale = activePacks.filter((p) => walletOf(p.wallet) === 'REALTIME' && packIsWired(p))
-  const tokensOnSale = activePacks.filter((p) => walletOf(p.wallet) === 'DUB' && packIsWired(p))
 
-  const ready = !octoDown && !unpricedPlans.length && !unpricedPacks.length && (packs == null || minutesOnSale.length > 0)
+  const ready = !octoDown && !unpricedPlans.length
 
   return (
     <div className="section">
@@ -95,34 +85,9 @@ export function BillingStatus({
             </StatusRow>
           )}
 
-          {packs != null && unpricedPacks.length > 0 && (
-            <StatusRow severity="warn" title={`${unpricedPacks.length} pack(s) cannot be bought`}>
-              Needs a price above zero in UZS or USD: {unpricedPacks.map((p) => p.slug).join(', ')}.
-            </StatusRow>
-          )}
-
-          {packs != null && minutesOnSale.length === 0 && (
-            <StatusRow severity="critical" title="No real-time minutes are on sale">
-              The Realtime page and the extension have nothing to sell. Add an active minute pack
-              with a price below.
-            </StatusRow>
-          )}
-
-          {packs != null && minutesOnSale.length > 0 && (
-            <StatusRow severity="ok" title="Real-time minutes are on sale">
-              {minutesOnSale.length} minute pack(s): {minutesOnSale.map((p) => p.slug).join(', ')}.
-            </StatusRow>
-          )}
-
-          {packs != null && tokensOnSale.length > 0 && (
-            <StatusRow severity="ok" title="AI-dubbing tokens are on sale">
-              {tokensOnSale.length} token pack(s): {tokensOnSale.map((p) => p.slug).join(', ')}.
-            </StatusRow>
-          )}
-
-          {ready && plans != null && packs != null && (
+          {ready && plans != null && (
             <StatusRow severity="ok" title="Everything is on sale">
-              {activePlans.length} plan(s) and {activePacks.length} pack(s) can be bought.
+              {activePlans.length} plan(s), and tokens in any amount.
             </StatusRow>
           )}
         </div>
@@ -131,10 +96,6 @@ export function BillingStatus({
           <Fact
             label="Paid plans"
             value={plans ? `${activePlans.length} active / ${plans.filter((p) => p.sellable).length}` : `${data.plans?.total ?? 0} in total`}
-          />
-          <Fact
-            label="Packs (both wallets)"
-            value={packs ? `${activePacks.length} active / ${packs.length}` : `${data.creditPacks?.active ?? 0} active / ${data.creditPacks?.total ?? 0}`}
           />
           <Fact label="Dub tokens per minute" value={formatNumber(data.tariff?.creditsPerMinute)} />
           {Object.entries(data.qualityCost ?? {}).map(([quality, cost]) => (

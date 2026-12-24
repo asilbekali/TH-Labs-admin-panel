@@ -10,7 +10,7 @@ export interface MailTemplate {
 
 /**
  * Starting points, not policy. The API's email already opens with "Hi {name},"
- * and signs off as the TH Labs team, so the messages here do neither. Words
+ * and signs off as the TH-Labs team, so the messages here do neither. Words
  * only: the send route rejects buttons, offers and other extras.
  */
 export const MAIL_TEMPLATES: MailTemplate[] = [
@@ -60,7 +60,7 @@ export const MAIL_TEMPLATES: MailTemplate[] = [
     subject: 'We added credits to your account',
     heading: 'A little extra, on us',
     message:
-      'We just added credits to your TH Labs account. They are already in your wallet and ready to use.\n\n' +
+      'We just added credits to your TH-Labs account. They are already in your wallet and ready to use.\n\n' +
       'Use them for dubbing in the Studio or for real-time translation with the Chrome extension.',
   },
   {
@@ -69,7 +69,7 @@ export const MAIL_TEMPLATES: MailTemplate[] = [
     subject: 'A promo code for you',
     heading: 'Your promo code',
     message:
-      'Here is a promo code for your next TH Labs plan: CODE\n\n' +
+      'Here is a promo code for your next TH-Labs plan: CODE\n\n' +
       'Enter it at checkout on the plans page. It is valid until DATE.',
   },
   {
@@ -78,32 +78,32 @@ export const MAIL_TEMPLATES: MailTemplate[] = [
     subject: 'You are running low on minutes',
     heading: 'Almost out of minutes',
     message:
-      'Your TH Labs balance is nearly used up. When it reaches zero, new dubs and live translation will pause.\n\n' +
+      'Your TH-Labs balance is nearly used up. When it reaches zero, new dubs and live translation will pause.\n\n' +
       'Top up or pick a plan from the plans page to keep going without a break. Your videos and settings stay as they are.',
   },
   {
     id: 'guest-invite',
     label: 'Two-way guest invite',
-    subject: 'You are invited to a two-way call on TH Labs',
+    subject: 'You are invited to a two-way call on TH-Labs',
     heading: 'Talk in your own language',
     message:
-      'You have been invited to a two-way call on TH Labs. Each side speaks their own language and hears the other translated in real time.\n\n' +
+      'You have been invited to a two-way call on TH-Labs. Each side speaks their own language and hears the other translated in real time.\n\n' +
       'Open the link you were sent, allow the microphone, and start talking.',
   },
   {
     id: 'company-welcome',
     label: 'Company onboarding',
-    subject: 'Your company workspace on TH Labs is ready',
+    subject: 'Your company workspace on TH-Labs is ready',
     heading: 'Welcome aboard',
     message:
-      'Your company workspace on TH Labs is set up. You can now invite your team and share minutes across everyone.\n\n' +
+      'Your company workspace on TH-Labs is set up. You can now invite your team and share minutes across everyone.\n\n' +
       'If you would like a short walkthrough for your team, reply with a time that suits you and we will set it up.',
   },
   {
     id: 'feature',
     label: 'New feature',
-    subject: 'Something new in TH Labs',
-    heading: 'New in TH Labs',
+    subject: 'Something new in TH-Labs',
+    heading: 'New in TH-Labs',
     message:
       'We just shipped something we think you will like.\n\n' +
       'Open the Studio to try it out — and tell us what you think.',

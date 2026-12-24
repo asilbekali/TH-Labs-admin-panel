@@ -320,6 +320,7 @@ import type {
   CreateOrgResult,
   CreatePromoInput,
   OrgDetail,
+  PurchaseRequest,
   RealtimeGuestList,
   OrgListQuery,
   OrgPage,
@@ -638,6 +639,10 @@ export const endpoints = {
     ),
   orgOrders: (query: AdminOrderQuery = {}, signal?: AbortSignal) =>
     api.get<AdminOrderPage>(`/admin/b2b/orders${queryString({ ...query })}`, signal),
+  purchaseRequests: (query: { show?: 'open' | 'all'; orgId?: string } = {}, signal?: AbortSignal) =>
+    api.get<{ items: PurchaseRequest[] }>(`/admin/b2b/purchase-requests${queryString({ ...query })}`, signal),
+  answerPurchaseRequest: (id: string, answer: 'approve' | 'decline', reply?: string) =>
+    api.post<{ id: string }>(`/admin/b2b/purchase-requests/${encodeURIComponent(id)}/${answer}`, reply ? { reply } : {}),
   /** Bank transfers only. Idempotent: a second call answers outcome "duplicate". */
   markOrderPaid: (id: string, bankReference: string) =>
     api.post<{ outcome?: string; label?: string }>(

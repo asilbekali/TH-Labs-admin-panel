@@ -42,7 +42,7 @@ interface NavItem {
   /** Still listed for an ADMIN — with a lock, leading to an access-denied page. */
   superAdminOnly?: boolean
   /** Renders the untriaged-feedback count beside the label. */
-  badge?: 'feedback'
+  badge?: 'feedback' | 'purchases'
 }
 
 const NAV: Array<{ label: string; items: NavItem[] }> = [
@@ -56,7 +56,7 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
       { to: '/mail', label: 'Send email', icon: IconMail },
       { to: '/community', label: 'Community', icon: IconList },
       { to: '/guests', label: 'Two-way guests', icon: IconUserPlus },
-      { to: '/companies', label: 'Companies (B2B)', icon: IconBuilding },
+      { to: '/companies', label: 'Companies (B2B)', icon: IconBuilding, badge: 'purchases' },
       { to: '/billing', label: 'Billing', icon: IconCard },
       { to: '/promo-codes', label: 'Promo codes', icon: IconTicket },
       { to: '/activity', label: 'Activity log', icon: IconActivity },
@@ -195,6 +195,7 @@ export function Layout() {
                         <Icon />
                         <span className="nav-text">{label}</span>
                         {badge === 'feedback' && <UntriagedCount />}
+                        {badge === 'purchases' && <PurchaseRequestCount />}
                         {locked && <IconLock className="nav-lock" />}
                       </>
                     )}
@@ -307,6 +308,16 @@ function UntriagedCount() {
       {count > 99 ? '99+' : count}
     </span>
   )
+}
+
+/** Companies waiting for a yes or no to a smaller purchase. */
+function PurchaseRequestCount() {
+  const { pathname, search } = useLocation()
+  // Read again on every page change, so an answered request leaves the badge.
+  const q = useQuery((signal) => endpoints.b2bOverview(signal), [pathname, search])
+  const n = q.data?.purchaseRequestsPending
+  if (!n) return null
+  return <span className="nav-count" title={`${n} to answer`}>{n > 99 ? '99+' : n}</span>
 }
 
 /* -------------------------------------------------------------------------- */

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { endpoints, isForbidden, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
 import { formatCents, formatDateTime, formatNumber, relativeTime } from '../lib/format'
-import {
+import { agreedHoursHint,
   ORDER_STATUS_LABEL,
   ORDER_STATUS_TONE,
   ORG_STATUS_TONE,
@@ -33,6 +33,7 @@ import { usePermissions } from '../auth/permissions'
 import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { MarkPaidDialog, RefundDialog } from '../components/B2bDialogs'
+import { PurchaseRequests } from '../components/PurchaseRequests'
 import { CountryPicker } from '../components/CountryPicker'
 import { DealPicker, ProductBadges } from '../components/DealPicker'
 import {
@@ -60,7 +61,7 @@ import {
   IconKey,
 } from '../components/icons'
 
-type Tab = 'companies' | 'orders' | 'settings'
+type Tab = 'companies' | 'requests' | 'orders' | 'settings'
 
 /**
  * B2B companies: TH-Labs staff create a company with its owner, set the
@@ -83,11 +84,15 @@ export function Companies() {
 
   return (
     <>
+      {!!o?.purchaseRequestsPending && tab !== 'requests' && (
+        <InfoNote tone="warn" title={o.purchaseRequestsPending === 1 ? 'A company asks to buy less than agreed' : `${o.purchaseRequestsPending} companies ask to buy less than agreed`}>
+          <button className="btn btn-sm btn-primary" onClick={() => setTab('requests')}>Answer</button>
+        </InfoNote>
+      )}
+      {tab === 'companies' && <>
       <p className="page-intro">
-        Every company has a deal for AI dubbing, real-time dubbing or both, and its own price per minute for each
-        (10 tokens = 1 minute for both). Create the company with its owner, the deal and the price; the owner then
-        buys tokens in the business panel at that price and gives them to employees. Companies never see or pay the public prices on th-labs.uz.
-        An admin sets a price once; only a super admin can change or delete it.
+        Create a company with its owner, its deal and its price per minute (10 tokens = 1 minute). The owner buys
+        tokens at that price in the business panel. An admin sets a price once; only a super admin can change it.
       </p>
 
       <div className="stat-grid section">
@@ -115,6 +120,7 @@ export function Companies() {
           onClick={o && o.bankTransfersAwaiting.count > 0 ? () => setTab('orders') : undefined}
         />
       </div>
+      </>}
       {overview.error && <ErrorState error={overview.error} onRetry={overview.refetch} />}
 
       <div className="toolbar">
@@ -122,6 +128,7 @@ export function Companies() {
           {(
             [
               ['companies', 'Companies'],
+              ['requests', o?.purchaseRequestsPending ? `Purchase requests (${o.purchaseRequestsPending})` : 'Purchase requests'],
               ['orders', 'Orders & bank transfers'],
               ['settings', 'B2B settings'],
             ] as const
@@ -140,6 +147,7 @@ export function Companies() {
       </div>
 
       {tab === 'companies' && <CompaniesTab onCreated={overview.refetch} />}
+      {tab === 'requests' && <PurchaseRequests onChanged={overview.refetch} />}
       {tab === 'orders' && <OrdersTab onChanged={overview.refetch} />}
       {tab === 'settings' && <SettingsTab />}
     </>
@@ -409,6 +417,8 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
     price: '',
     dubPrice: '',
     dubPilot: '',
+    hours: '',
+    dubHours: '',
     seats: '10',
     maxTokens: '',
     allowCard: true,
@@ -436,8 +446,8 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
       owner: { name: owner.name.trim(), email: owner.email.trim() },
       agreement: {
         products,
-        ...(live ? { pricePerMinuteCents: optInt(agreement.price) ?? 0, pilotPoolTokens: optInt(agreement.pilot) } : {}),
-        ...(dub ? { dubbingPricePerMinuteCents: optInt(agreement.dubPrice) ?? 0, pilotDubbingTokens: optInt(agreement.dubPilot) } : {}),
+        ...(live ? { pricePerMinuteCents: optInt(agreement.price) ?? 0, pilotPoolTokens: optInt(agreement.pilot), agreedHoursPerMonth: optInt(agreement.hours) } : {}),
+        ...(dub ? { dubbingPricePerMinuteCents: optInt(agreement.dubPrice) ?? 0, pilotDubbingTokens: optInt(agreement.dubPilot), dubbingAgreedHoursPerMonth: optInt(agreement.dubHours) } : {}),
         seats: optInt(agreement.seats) ?? 1,
         maxTokensPerOrder: optInt(agreement.maxTokens),
         allowCard: agreement.allowCard,
@@ -584,6 +594,9 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
             >
               <input className="input" type="number" min={1} required value={agreement.dubPrice} onChange={(e) => setAgreement({ ...agreement, dubPrice: e.target.value })} placeholder="15" />
             </Field>
+            <Field label="Agreed hours" hint={agreedHoursHint(Number(agreement.dubHours) || null, dubPrice)}>
+              <input className="input" type="number" min={1} max={10000} step={1} value={agreement.dubHours} onChange={(e) => setAgreement({ ...agreement, dubHours: e.target.value })} placeholder="150" />
+            </Field>
             <Field label="Free AI dubbing tokens" hint="Pilot, into the company balance at once. 10 tokens = 1 minute.">
               <input className="input" type="number" min={0} value={agreement.dubPilot} onChange={(e) => setAgreement({ ...agreement, dubPilot: e.target.value })} placeholder="0" />
             </Field>
@@ -596,6 +609,9 @@ function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated
               hint={price != null && price > 0 ? formatHourly(price) : 'What they pay when they buy tokens (25 = $0.25/min = $15/hour).'}
             >
               <input className="input" type="number" min={1} required value={agreement.price} onChange={(e) => setAgreement({ ...agreement, price: e.target.value })} placeholder="25" />
+            </Field>
+            <Field label="Agreed hours" hint={agreedHoursHint(Number(agreement.hours) || null, price)}>
+              <input className="input" type="number" min={1} max={10000} step={1} value={agreement.hours} onChange={(e) => setAgreement({ ...agreement, hours: e.target.value })} placeholder="150" />
             </Field>
             <Field label="Free real-time tokens" hint="Pilot, into the company balance at once.">
               <input className="input" type="number" min={0} value={agreement.pilot} onChange={(e) => setAgreement({ ...agreement, pilot: e.target.value })} placeholder="0" />

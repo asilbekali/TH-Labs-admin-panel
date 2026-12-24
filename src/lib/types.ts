@@ -720,6 +720,8 @@ export interface B2bOverview {
   secondsSoldThisMonth?: number
   tokensSoldThisMonth?: number
   bankTransfersAwaiting: { count: number; amountCents: number }
+  /** Missing on an older API. */
+  purchaseRequestsPending?: number
 }
 
 export interface OrgListItem {
@@ -734,6 +736,9 @@ export interface OrgListItem {
   /** Real-time price; null without a real-time deal. */
   pricePerMinuteCents: number | null
   dubbingPricePerMinuteCents?: number | null
+  /** Hours every purchase must cover; null = no minimum. */
+  agreedHoursPerMonth?: number | null
+  dubbingAgreedHoursPerMonth?: number | null
   dubbingPoolTokens?: number
   /** Company balance plus what employees hold. */
   dubbingTokensLeft?: number
@@ -833,6 +838,26 @@ export interface OrgPoolEntry {
   createdAt: string
 }
 
+/** A company asking to buy less than its agreed hours, once. */
+export interface PurchaseRequest {
+  id: string
+  org: { id: string; name: string }
+  wallet: 'realtime' | 'dub'
+  tokens: number
+  note: string
+  status: 'PENDING' | 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'USED'
+  reply: string | null
+  createdAt: string
+  decidedAt: string | null
+  agreedHours: number | null
+  pricePerMinuteCents: number | null
+  amountCents: number | null
+  askedBefore: number
+  allowedBefore: number
+  purchasesLast90Days: number
+  boughtLast90DaysTokens: number
+}
+
 export interface OrgDetail {
   id: string
   name: string
@@ -843,6 +868,9 @@ export interface OrgDetail {
   status: OrgStatus
   products?: OrgProduct[]
   dubbingPricePerMinuteCents?: number | null
+  /** Hours every purchase must cover; null = no minimum. */
+  agreedHoursPerMonth?: number | null
+  dubbingAgreedHoursPerMonth?: number | null
   dubbingPoolTokens?: number
   /** Company balance plus what employees hold. */
   dubbingTokensLeft?: number
@@ -908,6 +936,8 @@ export interface CreateOrgInput {
     /** AI dubbing price per minute of video. Required with AI_DUBBING. */
     dubbingPricePerMinuteCents?: number
     pilotDubbingTokens?: number
+    agreedHoursPerMonth?: number
+    dubbingAgreedHoursPerMonth?: number
     seats: number
     maxTokensPerOrder?: number
     allowCard: boolean
@@ -928,6 +958,9 @@ export interface UpdateOrgInput {
   /** Adding one needs its price; removing one (SUPERADMIN) deletes its price. */
   products?: OrgProduct[]
   dubbingPricePerMinuteCents?: number
+  /** ADMIN sets them once; SUPERADMIN changes or removes (null) them. */
+  agreedHoursPerMonth?: number | null
+  dubbingAgreedHoursPerMonth?: number | null
   name?: string
   legalName?: string
   taxId?: string

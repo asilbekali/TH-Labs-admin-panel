@@ -3082,3 +3082,14 @@ code,
   background: var(--bg-elevated);
   font-size: 15px;
 }
+
+/* Requests to buy less than the agreed hours */
+.preq-list { display: grid; gap: 12px; }
+.preq { display: grid; gap: 12px; }
+.preq-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.preq h3 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.preq blockquote { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2, rgba(127, 127, 127, 0.1)); overflow-wrap: anywhere; white-space: pre-wrap; }
+.preq-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; opacity: 0.75; }
+.preq-reply { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.preq-answer { display: flex; flex-wrap: wrap; gap: 8px; }
+.preq-answer .input { flex: 1 1 220px; min-width: 0; width: auto; }

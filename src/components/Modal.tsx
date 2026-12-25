@@ -67,6 +67,8 @@ interface ConfirmProps {
   confirmLabel?: string
   destructive?: boolean
   pending?: boolean
+  /** Keeps the confirm button off, e.g. until a name is typed. */
+  disabled?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
@@ -77,6 +79,7 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   destructive,
   pending,
+  disabled,
   onConfirm,
   onCancel,
 }: ConfirmProps) {
@@ -92,7 +95,7 @@ export function ConfirmDialog({
           <button
             className={`btn ${destructive ? 'btn-danger' : 'btn-primary'}`}
             onClick={onConfirm}
-            disabled={pending}
+            disabled={pending || disabled}
           >
             {pending && <span className="spinner" />}
             {confirmLabel}

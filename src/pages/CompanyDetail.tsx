@@ -39,6 +39,7 @@ export function CompanyDetail() {
   const [editing, setEditing] = useState(false)
   const [adjusting, setAdjusting] = useState<{ userId: number | null } | null>(null)
   const [confirm, setConfirm] = useState<'suspend' | 'resume' | 'delete' | null>(null)
+  const [typedName, setTypedName] = useState('')
   const [memberAction, setMemberAction] = useState<{ kind: 'invite' | 'reset'; member: OrgMemberRow } | null>(null)
 
   const setStatus = useMutation((kind: 'suspend' | 'resume') =>
@@ -88,8 +89,9 @@ export function CompanyDetail() {
   async function runConfirm() {
     try {
       if (confirm === 'delete') {
-        await remove.mutate()
-        toast(`${d.name} deleted`)
+        const r = await remove.mutate()
+        const kept = r?.privateAccountsKept ?? 0
+        toast(`${d.name} and its data are deleted: ${r?.accountsDeleted ?? 0} accounts.${kept ? ` ${kept} private ${kept === 1 ? 'account stays, it was' : 'accounts stay, they were'} opened before the company.` : ''}`)
         navigate('/companies')
         return
       }
@@ -160,7 +162,10 @@ export function CompanyDetail() {
           className="btn btn-danger"
           disabled={!!d.deletedAt}
           onClick={() => {
-            if (requireSuperAdmin('deleting companies')) setConfirm('delete')
+            if (requireSuperAdmin('deleting companies')) {
+              setTypedName('')
+              setConfirm('delete')
+            }
           }}
         >
           <IconTrash />
@@ -170,7 +175,7 @@ export function CompanyDetail() {
 
       {d.deletedAt && (
         <InfoNote tone="warn" title={`Deleted ${formatDateTime(d.deletedAt)}`}>
-          This company is soft-deleted: hidden from the list, employees deactivated and signed out.
+          This company is deleted.
         </InfoNote>
       )}
       {d.status === 'SUSPENDED' && !d.deletedAt && (
@@ -407,14 +412,27 @@ export function CompanyDetail() {
           destructive={confirm !== 'resume'}
           confirmLabel={confirm === 'delete' ? 'Delete company' : confirm === 'suspend' ? 'Suspend' : 'Resume'}
           pending={setStatus.pending || remove.pending}
+          disabled={confirm === 'delete' && typedName.trim() !== d.name.trim()}
           onCancel={() => setConfirm(null)}
           onConfirm={() => void runConfirm()}
           message={
             confirm === 'delete' ? (
               <>
-                Soft-deletes <strong style={{ color: 'var(--text)' }}>{d.name}</strong>: it disappears from the list,
-                all {d.members.length} employees are deactivated and signed out. The API refuses this if the company
-                paid an order in the last 90 days. Suspend it instead.
+                <p style={{ marginTop: 0 }}>
+                  <strong style={{ color: 'var(--text)' }}>This cannot be undone.</strong> Deleted for good: the owner and
+                  employee accounts ({formatNumber(d.members.length)}), their dubs and files, the deal, requests and activity.
+                </p>
+                {(tokensLeft ?? 0) > 0 && (
+                  <p><strong style={{ color: 'var(--text)' }}>The company still has unused tokens.</strong> They are deleted too.</p>
+                )}
+                <p>
+                  Payments stay as records without names, for your accounting. A person who had a private TH-Labs account
+                  before joining keeps that account.
+                </p>
+                <label className="field">
+                  <span>Type <strong style={{ color: 'var(--text)' }}>{d.name}</strong> to confirm</span>
+                  <input className="input" autoComplete="off" value={typedName} onChange={(e) => setTypedName(e.target.value)} />
+                </label>
               </>
             ) : confirm === 'suspend' ? (
               <>Employees cannot start sessions and the company panel becomes read-only. Balances are kept.</>

@@ -615,9 +615,9 @@ export const endpoints = {
   /** Answers the refreshed detail. ADMIN: not below the price floor or above the cap. */
   updateOrg: (id: string, input: UpdateOrgInput) =>
     api.patch<OrgDetail>(`/admin/b2b/orgs/${encodeURIComponent(id)}`, input),
-  /** SUPERADMIN. Soft delete; refused (409) with a PAID order in the last 90 days. */
+  /** SUPERADMIN. Deletes the company and all of its data for good; refused (409) while a card payment is open. */
   deleteOrg: (id: string) =>
-    api.delete<{ id: string; deleted: boolean }>(`/admin/b2b/orgs/${encodeURIComponent(id)}`),
+    api.delete<{ id: string; deleted: boolean; accountsDeleted?: number; privateAccountsKept?: number; paymentRecordsKept?: number }>(`/admin/b2b/orgs/${encodeURIComponent(id)}`),
   suspendOrg: (id: string) =>
     api.post<{ id: string; status: OrgStatus }>(`/admin/b2b/orgs/${encodeURIComponent(id)}/suspend`),
   resumeOrg: (id: string) =>

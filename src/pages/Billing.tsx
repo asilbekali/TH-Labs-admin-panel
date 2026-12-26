@@ -40,7 +40,7 @@ export function Billing() {
     return (
       <>
         <p className="page-intro">
-          The plans we sell. Buyers pay through Octo Bank.
+          The plans we sell. Buyers pay by card.
         </p>
         <MissingRouteNote
           what="admin billing"
@@ -64,7 +64,7 @@ export function Billing() {
         sub={
           <>
             Private accounts buy tokens in any amount, or a plan. Companies pay the price in their deal. Every
-            payment goes through <strong>Octo Bank</strong>. Here you change the plans.
+            payment is by card. Here you change the plans.
           </>
         }
         actions={
@@ -84,7 +84,7 @@ export function Billing() {
         />
         <Kpi tone="lime" label="Tokens, private accounts" value="$0.25 / min" hint="Any amount, AI dubbing and real-time. 10 tokens = 1 minute" />
         <Kpi tone="peri" label="Tokens, companies" value="Per deal" hint="10% off from 100 hours in one purchase, 20% from 150" />
-        <Kpi label="Payments" value="Octo Bank" hint="Octo creates and settles each payment" />
+        <Kpi label="Payments" value="By card" hint="Our payment provider settles each payment" />
       </KpiRow>
 
       <BillingStatus
@@ -121,7 +121,7 @@ function PlansSection({ query }: { query: ReturnType<typeof useQuery<BillingPlan
 
       <InfoNote title="Plans are fixed — set their price and tokens here">
         Every plan grants AI-dubbing tokens only; real-time minutes are never part of a plan.
-        Plans cannot be created or deleted. When someone buys one, the API asks Octo for the price
+        Plans cannot be created or deleted. When someone buys one, they pay the price
         set here. Untick Active to take a plan off sale.
       </InfoNote>
 

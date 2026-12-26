@@ -12,6 +12,7 @@ import { Activity } from './pages/Activity'
 import { Admins } from './pages/Admins'
 import { Billing } from './pages/Billing'
 import { Dashboard } from './pages/Dashboard'
+import { GuestDashboard } from './pages/GuestDashboard'
 import { Login } from './pages/Login'
 import { UserDetail } from './pages/UserDetail'
 import { Users } from './pages/Users'
@@ -37,7 +38,7 @@ const MissionControl = lazy(() =>
  * reloading a deep link isn't bounced to /login for a frame.
  */
 function RequireAuth({ bare = false }: { bare?: boolean }) {
-  const { user, ready } = useAuth()
+  const { user, ready, isGuest } = useAuth()
   const location = useLocation()
 
   if (!ready) {
@@ -53,16 +54,23 @@ function RequireAuth({ bare = false }: { bare?: boolean }) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
 
+  // A guest has two pages. The API refuses them the rest as well.
+  if (isGuest && location.pathname !== '/' && location.pathname !== '/city') return <Navigate to="/" replace />
+
   // Inside the auth gate so the untriaged poll only ever runs for a signed-in
   // staff session — mounted above Layout, which renders the nav badge.
   return (
-    <FeedbackInboxProvider>
+    <FeedbackInboxProvider off={isGuest}>
       <PermissionProvider>
         {/* `bare` drops the sidebar and top bar — for the office TV. */}
         {bare ? <Outlet /> : <Layout />}
       </PermissionProvider>
     </FeedbackInboxProvider>
   )
+}
+
+function Home() {
+  return useAuth().isGuest ? <GuestDashboard /> : <Dashboard />
 }
 
 export default function App() {
@@ -73,7 +81,7 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route element={<RequireAuth />}>
-              <Route index element={<Dashboard />} />
+              <Route index element={<Home />} />
               <Route path="users" element={<Users />} />
               <Route path="users/:id" element={<UserDetail />} />
               <Route path="admins" element={<Admins />} />

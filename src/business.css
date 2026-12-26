@@ -9,7 +9,7 @@
    ========================================================================== */
 
 :root {
-  --row-hover: #e9ebf0;
+  --row-hover: #e9eae5;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
 }
@@ -55,7 +55,7 @@ h4 {
   margin: 12px 0 12px 12px;
   padding: 24px 16px;
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--ink);
   color: #ffffff;
 }
@@ -347,7 +347,7 @@ kbd {
 .card,
 .table-wrap {
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-app);
 }
@@ -363,7 +363,7 @@ kbd {
   gap: 12px;
   padding: 22px 24px;
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-app);
   animation: rise 0.45s var(--ease-out) backwards;
@@ -437,7 +437,7 @@ kbd {
   padding: 22px 24px;
   overflow: hidden;
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--ink);
   color: #ffffff;
 }
@@ -743,13 +743,13 @@ table.data tbody tr:nth-child(n + 7) { animation-delay: 150ms; }
 .avatar {
   width: 36px;
   height: 36px;
-  background: #e8eafb;
+  background: #ebe7fd;
   color: #111113;
   font-weight: 600;
 }
-tr:nth-child(4n + 2) .avatar { background: #dde1fb; }
-tr:nth-child(4n + 3) .avatar { background: #ddf47e; }
-tr:nth-child(4n + 4) .avatar { background: #a8dcc8; }
+tr:nth-child(4n + 2) .avatar { background: #dcd4fb; }
+tr:nth-child(4n + 3) .avatar { background: #e4f7b0; }
+tr:nth-child(4n + 4) .avatar { background: #f9dcd4; }
 .avatar.lg {
   width: 56px;
   height: 56px;
@@ -1021,7 +1021,7 @@ tr:nth-child(4n + 4) .avatar { background: #a8dcc8; }
 }
 .modal {
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-lg);
   animation: modal-in 0.32s var(--ease-spring);
@@ -1161,7 +1161,7 @@ tr:nth-child(4n + 4) .avatar { background: #a8dcc8; }
   width: min(560px, calc(100vw - 32px));
   overflow: hidden;
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-lg);
   animation: modal-in 0.3s var(--ease-spring);
@@ -1273,7 +1273,7 @@ tr:nth-child(4n + 4) .avatar { background: #a8dcc8; }
   min-height: min(760px, calc(100vh - 48px));
   padding: 12px;
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: 0 24px 60px -24px rgba(15, 23, 42, 0.18);
 }
@@ -1721,7 +1721,7 @@ svg.lucide-bell { transform-origin: 50% 10%; }
   min-width: 0;
   padding: 20px 22px;
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-app);
   color: var(--text);
@@ -1845,7 +1845,7 @@ svg.lucide-bell { transform-origin: 50% 10%; }
 .panel {
   min-width: 0;
   border: 1px solid var(--card-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-app);
 }

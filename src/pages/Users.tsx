@@ -19,9 +19,9 @@ import type {
   UpdateUserInput,
   Wallet,
 } from '../lib/types'
-import { GIFT_CREDITS_MAX, ROLES, WALLET_LABEL, dubTokensOf } from '../lib/types'
+import { GIFT_CREDITS_MAX, ROLE_MEANS, ROLES, WALLET_LABEL, dubTokensOf } from '../lib/types'
 import { useAuth } from '../auth/AuthContext'
-import { GuardedIconButton, usePermissions } from '../auth/permissions'
+import { GuardedIconButton } from '../auth/permissions'
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { ProductBadges } from '../components/DealPicker'
@@ -53,7 +53,6 @@ type SortDir = 'asc' | 'desc'
 export function Users() {
   const { toast, toastError } = useToast()
   const { user: me } = useAuth()
-  const { isSuperAdmin } = usePermissions()
   const users = useQuery((signal) => endpoints.users(signal))
 
   const [search, setSearch] = useState('')
@@ -325,26 +324,14 @@ export function Users() {
                       >
                         <IconGift />
                       </GuardedIconButton>
-                      {/* An ADMIN may move other accounts between USER and
-                          ADMIN; its own role and SUPERADMIN accounts stay
-                          SUPERADMIN-only, which the API enforces too. */}
-                      {isSuperAdmin || (u.id !== me?.id && u.role !== 'SUPERADMIN') ? (
-                        <button
-                          className="btn btn-icon"
-                          onClick={() => setChangingRole(u)}
-                          title="Change role"
-                        >
-                          <IconShield />
-                        </button>
-                      ) : (
-                        <GuardedIconButton
-                          action="changing this account's role"
-                          title="Change role"
-                          onClick={() => setChangingRole(u)}
-                        >
-                          <IconShield />
-                        </GuardedIconButton>
-                      )}
+                      {/* Roles belong to a SUPERADMIN; the API enforces it too. */}
+                      <GuardedIconButton
+                        action="changing this account's role"
+                        title="Change role"
+                        onClick={() => setChangingRole(u)}
+                      >
+                        <IconShield />
+                      </GuardedIconButton>
                       {/* The API lets anyone delete their own account; only a
                           SUPERADMIN reaches somebody else's. */}
                       {u.id === me?.id ? (
@@ -424,7 +411,6 @@ export function Users() {
         <ChangeRoleModal
           user={changingRole}
           isSelf={me?.id === changingRole.id}
-          isSuperAdmin={isSuperAdmin}
           onClose={() => setChangingRole(null)}
           onDone={() => {
             setChangingRole(null)
@@ -670,7 +656,7 @@ export function EditUserModal({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Role change — ADMIN: USER <-> ADMIN; SUPERADMIN: any                       */
+/* Role change, SUPERADMIN only                                               */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -683,13 +669,11 @@ export function EditUserModal({
 function ChangeRoleModal({
   user,
   isSelf,
-  isSuperAdmin,
   onClose,
   onDone,
 }: {
   user: ApiUser
   isSelf: boolean
-  isSuperAdmin: boolean
   onClose: () => void
   onDone: () => void
 }) {
@@ -698,8 +682,6 @@ function ChangeRoleModal({
 
   const change = useMutation((next: Role) => endpoints.changeUserRole(user.id, next))
   const unchanged = role === user.role
-  // Mirrors the API: only a SUPERADMIN can hand out SUPERADMIN.
-  const options = isSuperAdmin ? ROLES : ROLES.filter((r) => r !== 'SUPERADMIN')
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -719,11 +701,7 @@ function ChangeRoleModal({
   return (
     <Modal
       title="Change this user's role"
-      subtitle={
-        isSuperAdmin
-          ? 'You can set any role.'
-          : 'As an ADMIN you can switch accounts between USER and ADMIN.'
-      }
+      subtitle="The role decides what this person can open and change."
       onClose={onClose}
       footer={
         <>
@@ -753,13 +731,13 @@ function ChangeRoleModal({
           <RoleBadge role={user.role} />
         </div>
 
-        <Field label="New role">
+        <Field label="New role" hint={ROLE_MEANS[role]}>
           <select
             className="select"
             value={role}
             onChange={(e) => setRole(e.target.value as Role)}
           >
-            {options.map((r) => (
+            {ROLES.map((r) => (
               <option key={r} value={r}>
                 {r}
               </option>
@@ -779,6 +757,7 @@ function ChangeRoleModal({
                   change roles, delete users and delete credit packs.
                 </span>
               )}
+              {role === 'GUEST' && <span>This account will only see the progress pages.</span>}
               {role === 'USER' && (
                 <span>This account will lose access to the admin panel entirely.</span>
               )}

@@ -8,9 +8,17 @@
  * ledger rows) the UI reads defensively instead of assuming.
  */
 
-export type Role = 'USER' | 'ADMIN' | 'SUPERADMIN'
+export type Role = 'USER' | 'GUEST' | 'ADMIN' | 'SUPERADMIN'
 
-export const ROLES: Role[] = ['USER', 'ADMIN', 'SUPERADMIN']
+export const ROLES: Role[] = ['USER', 'GUEST', 'ADMIN', 'SUPERADMIN']
+
+/** What each role is, for people. */
+export const ROLE_MEANS: Record<Role, string> = {
+  USER: 'A customer. Cannot open this panel.',
+  GUEST: 'Sees the progress dashboard and mission control. Cannot change anything.',
+  ADMIN: 'Runs the panel. Cannot change other staff accounts.',
+  SUPERADMIN: 'Can do everything, also change and remove staff accounts.',
+}
 
 /**
  * Roles permitted to sign in to this panel.
@@ -19,6 +27,11 @@ export const ROLES: Role[] = ['USER', 'ADMIN', 'SUPERADMIN']
  * must always be "ADMIN or SUPERADMIN" — never `role === 'ADMIN'`.
  */
 export const STAFF_ROLES: Role[] = ['ADMIN', 'SUPERADMIN']
+
+/** Staff, and guests who may only look. */
+export function canOpenPanel(role: unknown): role is Role {
+  return isStaffRole(role) || role === 'GUEST'
+}
 
 export function isStaffRole(role: unknown): role is Role {
   return role === 'ADMIN' || role === 'SUPERADMIN'
@@ -396,6 +409,10 @@ export interface LogQuery {
   to?: string
   /** Searches summary, path, action, and both the actor and target emails. */
   q?: string
+  /** Only what people did, not what the website does by itself. */
+  people?: boolean
+  /** Only what TH-Labs staff did. */
+  staff?: boolean
 }
 
 export interface LogPage {
@@ -1106,4 +1123,26 @@ export interface RealtimeGuest {
 export interface RealtimeGuestList {
   items: RealtimeGuest[]
   total: number
+}
+
+/* GET /admin/progress: growth in totals, the only numbers a guest gets. */
+export interface Progress {
+  at: string
+  users: { total: number; last30Days: number; previous30Days: number; weekly: Array<{ from: string; count: number }> }
+  revenue: { currency: string; allTimeCents: number; payments: number; last30DaysCents: number; previous30DaysCents: number; monthly: Array<{ from: string; cents: number }> }
+  companies: { active: number; people: number }
+  dubbing: { last30Days: number; previous30Days: number; weekly: Array<{ from: string; count: number }> }
+  live: { sessionsLast30Days: number; minutesLast30Days: number }
+}
+
+/* GET /admin/games: free online games for the break room. */
+export interface Game {
+  id: string
+  title: string
+  description: string
+  howToPlay: string
+  url: string
+  thumb: string
+  width: number
+  height: number
 }

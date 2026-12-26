@@ -13,47 +13,47 @@
      cards with a very soft shadow, an ink sidebar, and lime / periwinkle /
      mint accents. Indigo is the brand tone for links and highlights. */
   --brand: #4353e0;
-  --ink: #0f0f12;
-  --ink-2: #1c1c22;
-  --lime: #ddf47e;
+  --ink: #0f110e;
+  --ink-2: #232521;
+  --lime: #d6f57f;
   --lime-ink: #1a1a1a;
-  --peri: #8b97f0;
-  --peri-soft: #dde1fb;
-  --mint: #a8dcc8;
+  --peri: #c4b8f7;
+  --peri-soft: #e6e0fd;
+  --mint: #e4f7b0;
   --mint-ink: #111113;
-  --field: #f3f4f7;
-  --btn: #0f0f12;
+  --field: #f3f4f1;
+  --btn: #0f110e;
   --on-btn: #ffffff;
   --card-border: transparent;
-  --shadow-app: 0 10px 30px -15px rgba(20, 25, 60, 0.12);
+  --shadow-app: 0 1px 2px rgba(20, 22, 16, 0.03);
   --shadow-row: 0 8px 24px -14px rgba(20, 25, 60, 0.35);
-  --focus: #8b97f0;
+  --focus: #a595f0;
 
-  --bg: #f1f2f5;
-  --bg-elevated: #f3f4f7;
+  --bg: #f3f4f1;
+  --bg-elevated: #f3f4f1;
   --surface: #ffffff;
-  --surface-hover: #f3f4f7;
-  --border: #e6e7eb;
-  --border-strong: #d5d8df;
+  --surface-hover: #f3f4f1;
+  --border: #e8e9e4;
+  --border-strong: #d5d7d0;
 
   --text: #111113;
-  --text-muted: #646a77;
-  --text-faint: #8a8f9c;
+  --text-muted: #686b64;
+  --text-faint: #7d8078;
 
-  --accent: #4353e0;
-  --accent-hover: #3746c9;
-  --accent-soft: #e8eafb;
+  --accent: #5a48c9;
+  --accent-hover: #4837ab;
+  --accent-soft: #ebe7fd;
   --on-accent: #ffffff;
 
-  --success: #137a3a;
-  --success-soft: #def3e8;
+  --success: #3f5a10;
+  --success-soft: #e4f7b0;
   --warning: #8a5a00;
   --warning-soft: #fdf1dc;
   --danger: #c4262b;
   --danger-hover: #a81f24;
   --danger-soft: #fdecec;
-  --violet: #4353e0;
-  --violet-soft: #dde1fb;
+  --violet: #5a48c9;
+  --violet-soft: #e6e0fd;
   --teal: #0f766e;
   --orange: #c2410c;
 
@@ -61,14 +61,14 @@
 
   --radius-sm: 12px;
   --radius: 16px;
-  --radius-lg: 28px;
+  --radius-lg: 22px;
 
   --shadow-sm: var(--shadow-app);
   --shadow: 0 12px 32px -14px rgba(20, 25, 60, 0.22);
   --shadow-lg: 0 24px 60px -20px rgba(20, 25, 60, 0.28);
 
-  --sidebar-w: 280px;
-  --topbar-h: 80px;
+  --sidebar-w: 250px;
+  --topbar-h: 72px;
 
   /* Apple devices get San Francisco; everyone else Plus Jakarta Sans. */
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
@@ -78,44 +78,60 @@
   --logo-filter: invert(1);
 
   color-scheme: light;
+
+  /* Around the window: lavender in one corner, lime in the other. */
+  --frame: linear-gradient(118deg, #cfc6f6 0%, #dedbf3 26%, #e4e4e6 55%, #dde6c4 82%, #d3e79c 100%);
+  --wb-page: var(--bg);
+  --wb-surface: var(--surface);
+  --wb-well: var(--field);
+  --wb-text: var(--text);
+  --wb-muted: var(--text-muted);
+  --wb-ink: #0f110e;
+  --wb-on-ink: #ffffff;
+  --wb-lime: #d6f57f;
+  --wb-accent: #a595f0;
+  --wb-accent-soft: #e6e0fd;
+  --wb-cell: #e9eae6;
+  --wb-corner: #c3c6bd;
+  --wb-radius: 22px;
 }
 
 :root[data-theme='dark'] {
-  --peri-soft: #2a2e4d;
-  --field: #1e1e25;
+  --peri-soft: #2f2a4a;
+  --field: #23251f;
   /* An ink button would vanish on dark cards, so the primary button inverts. */
-  --btn: #f4f4f5;
-  --on-btn: #0f0f12;
-  --card-border: #26262e;
+  --btn: #f3f4ef;
+  --on-btn: #0f110e;
+  --card-border: #24271f;
   --shadow-app: none;
   --shadow-row: none;
 
-  --bg: #0b0b0e;
-  --bg-elevated: #1e1e25;
-  --surface: #16161b;
-  --surface-hover: #1e1e25;
-  --border: #26262e;
-  --border-strong: #34343e;
+  --bg: #111310;
+  --bg-elevated: #23251f;
+  --surface: #191b17;
+  --surface-hover: #23251f;
+  --border: #2a2d26;
+  --border-strong: #3b3f35;
 
-  --text: #f4f4f5;
-  --text-muted: #9a9aa5;
-  --text-faint: #6f6f7b;
+  --text: #f3f4ef;
+  --text-muted: #a1a598;
+  --text-faint: #85897c;
 
   /* Indigo text is 2.9:1 on dark cards, so accent text turns periwinkle. */
-  --accent: #8b97f0;
-  --accent-hover: #a7b0f5;
-  --accent-soft: #232744;
+  --accent: #c4b8f7;
+  --accent-hover: #d8d0fa;
+  --accent-soft: #2b2743;
   --on-accent: #0f0f12;
 
-  --success: #4cd494;
-  --success-soft: #11261c;
+  --success: #d6f57f;
+  --success-soft: #32401a;
   --warning: #f0c060;
   --warning-soft: #2c2310;
   --danger: #ff7a7e;
   --danger-hover: #ff9a9d;
   --danger-soft: #3a1618;
-  --violet: #8b97f0;
-  --violet-soft: #2a2e4d;
+  --violet: #c4b8f7;
+  --violet-soft: #2f2a4a;
   --teal: #2dd4bf;
   --orange: #fb923c;
 
@@ -126,6 +142,17 @@
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
 
   color-scheme: dark;
+
+  --frame: linear-gradient(118deg, #37305a 0%, #23222f 30%, #1c1d1b 60%, #2f3a17 100%);
+  /* Ink cards sit on dark cards here, so they are a step lighter. */
+  --ink: #262922;
+  --ink-2: #34382e;
+  --wb-ink: #f3f4ef;
+  --wb-on-ink: #0f110e;
+  --wb-accent: #8f7fe0;
+  --wb-accent-soft: #2f2a4a;
+  --wb-cell: #1b1d18;
+  --wb-corner: #4a4e42;
 }
 
 * {
@@ -2302,116 +2329,6 @@ code,
 
 /* Break room ------------------------------------------------------------ */
 
-.game-picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.game-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s, transform 0.15s;
-}
-
-.game-card:hover {
-  border-color: var(--border-strong);
-  transform: translateY(-1px);
-}
-
-.game-card.on {
-  border-color: var(--accent);
-  background: var(--mesh), var(--surface);
-}
-
-.game-emoji {
-  font-size: 26px;
-}
-
-.game-title {
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.game-blurb {
-  color: var(--text-muted);
-  font-size: 12.5px;
-}
-
-.game-best {
-  margin-top: 6px;
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-}
-
-.game {
-  position: relative;
-  max-width: 520px;
-  margin: 0 auto;
-}
-
-.game-hud {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 14px;
-  font-size: 13px;
-}
-
-.game-hud strong {
-  font-family: var(--font-mono);
-  font-size: 15px;
-}
-
-.game-overlay {
-  position: absolute;
-  inset: 34px 0 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-
-.game-result {
-  margin: 0;
-  padding: 0 16px;
-  font-size: 15px;
-  text-align: center;
-}
-
-.squash-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-
-.hole {
-  position: relative;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 70%, var(--surface-hover), var(--bg) 70%);
-  cursor: pointer;
-}
-
 .critter {
   position: absolute;
   inset: 0;
@@ -2421,112 +2338,6 @@ code,
   transform: translateY(100%);
   transition: transform 0.12s ease-out;
   user-select: none;
-}
-
-.hole.up .critter {
-  transform: none;
-}
-
-.hole.up.feature {
-  border-color: var(--warning);
-}
-
-.memory-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-}
-
-.memory-card {
-  aspect-ratio: 1;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  perspective: 600px;
-}
-
-.memory-inner {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.3s;
-  transform-style: preserve-3d;
-}
-
-.memory-card.open .memory-inner {
-  transform: rotateY(180deg);
-}
-
-.memory-back,
-.memory-front {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius);
-  backface-visibility: hidden;
-}
-
-.memory-back {
-  border: 1px solid var(--border);
-  background: var(--mesh), var(--surface-hover);
-}
-
-.memory-front {
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  font-size: clamp(22px, 6vw, 34px);
-  transform: rotateY(180deg);
-}
-
-.memory-card.matched .memory-front {
-  border-color: var(--success);
-  background: var(--success-soft);
-}
-
-.reaction-pad {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 260px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-hover);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  user-select: none;
-}
-
-.reaction-pad.waiting {
-  background: var(--danger-soft);
-  border-color: var(--danger);
-}
-
-.reaction-pad.go {
-  background: var(--success);
-  border-color: var(--success);
-  color: var(--on-accent);
-}
-
-.reaction-pad.early {
-  background: var(--warning-soft);
-  border-color: var(--warning);
-}
-
-.reaction-label {
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 600;
-}
-
-.reaction-verdict {
-  color: var(--text-muted);
 }
 
 /* ==========================================================================

@@ -1,3 +1,5 @@
+import { Terminal, Users } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   API_BASE,
@@ -23,6 +25,7 @@ import {
   TableSkeleton,
   WrongApiBaseNote,
 } from '../components/ui'
+import { PlainActivity } from './PlainActivity'
 import { IconChevron, IconRefresh, IconSearch, IconX } from '../components/icons'
 
 const METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']
@@ -53,7 +56,28 @@ function hasFilters(f: Filters): boolean {
   return Object.values(f).some((v) => v !== '')
 }
 
+type Tab = 'people' | 'technical'
+
+/** Two logs of the same events: plain sentences for everyone, details for engineers. */
 export function Activity() {
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('view') === 'technical' ? 'technical' : 'people'
+  return (
+    <>
+      <div className="log-tabs" role="tablist" aria-label="Which log">
+        <button type="button" role="tab" aria-selected={tab === 'people'} onClick={() => setParams({}, { replace: true })}>
+          <Users aria-hidden /><span><strong>What people did</strong>In normal words, for everyone</span>
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'technical'} onClick={() => setParams({ view: 'technical' }, { replace: true })}>
+          <Terminal aria-hidden /><span><strong>Technical log</strong>Every request, for engineers</span>
+        </button>
+      </div>
+      {tab === 'people' ? <PlainActivity /> : <TechnicalLog />}
+    </>
+  )
+}
+
+function TechnicalLog() {
   const { user } = useAuth()
 
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
@@ -176,8 +200,8 @@ export function Activity() {
   return (
     <>
       <p className="page-intro">
-        Who did what, to whom, and whether it worked. Rows are append-only — nothing can edit or
-        delete one, and reading the log is not itself logged.
+        Every request to the API with its path, status and time. Nothing can edit or delete a row,
+        and reading the log is not logged.
       </p>
 
       {/* ------------------------------ filters ----------------------------- */}

@@ -4,7 +4,7 @@ import { endpoints, isMissingRoute } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
 import { formatCents, formatDate, formatDateTime, formatNumber, relativeTime } from '../lib/format'
 import type { CreatePromoInput, PromoCode, PromoProduct, PromoScope, UpdatePromoInput } from '../lib/types'
-import { Modal } from '../components/Modal'
+import { ConfirmDialog, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import {
   Badge,
@@ -14,7 +14,7 @@ import {
   MissingRouteNote,
   TableSkeleton,
 } from '../components/ui'
-import { IconEdit, IconEye, IconPlus, IconRefresh, IconSearch } from '../components/icons'
+import { IconEdit, IconEye, IconPlus, IconRefresh, IconSearch, IconTrash } from '../components/icons'
 
 const SCOPE_LABEL: Record<PromoScope, string> = {
   B2C: 'Private buyers',
@@ -38,6 +38,9 @@ function promoState(p: PromoCode): { label: string; tone: string } {
   return { label: 'Live', tone: 'green' }
 }
 
+/** Nobody can use it any more, so it may be deleted. */
+const isOver = (label: string) => label === 'Expired' || label === 'Off' || label === 'Used up'
+
 /** ISO → the value a datetime-local input wants, in local time. */
 function toLocalInput(iso: string | null): string {
   if (!iso) return ''
@@ -56,6 +59,20 @@ export function PromoCodes() {
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<PromoCode | null>(null)
   const [viewing, setViewing] = useState<PromoCode | null>(null)
+  const [deleting, setDeleting] = useState<PromoCode | null>(null)
+  const { toast, toastError } = useToast()
+  const remove = useMutation((id: string) => endpoints.deletePromoCode(id))
+  async function confirmDelete() {
+    if (!deleting) return
+    try {
+      await remove.mutate(deleting.id)
+      toast(`${deleting.code} deleted`)
+      setDeleting(null)
+      codes.refetch()
+    } catch (err) {
+      toastError(err, 'Could not delete the code')
+    }
+  }
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -151,6 +168,10 @@ export function PromoCodes() {
                         <button className="btn btn-icon" title="Edit" onClick={() => setEditing(p)}>
                           <IconEdit />
                         </button>
+                        {/* A code people can still use is turned off first. */}
+                        <button className="btn btn-icon danger" title={isOver(state.label) ? `Delete ${p.code}` : 'Still in use. Turn it off first, then delete it.'} aria-label={`Delete ${p.code}`} disabled={!isOver(state.label)} onClick={() => setDeleting(p)}>
+                          <IconTrash />
+                        </button>
                       </td>
                     </tr>
                   )
@@ -184,6 +205,17 @@ export function PromoCodes() {
             setEditing(null)
             codes.refetch()
           }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${deleting.code}?`}
+          destructive
+          confirmLabel="Delete code"
+          pending={remove.pending}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => void confirmDelete()}
+          message={<>The code and its list of {formatNumber(deleting.used ?? 0)} {deleting.used === 1 ? 'use' : 'uses'} are gone for good. Payments made with it stay as they are.</>}
         />
       )}
       {viewing && <PromoUsesModal promo={viewing} onClose={() => setViewing(null)} />}

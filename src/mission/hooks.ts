@@ -68,7 +68,7 @@ export interface Live {
  * stream open; demo mode steps the fake city every 5s. Both turn into a
  * Snapshot, and consecutive Snapshots are diffed into LiveEvents.
  */
-export function useLiveSnapshot(demo: boolean): Live {
+export function useLiveSnapshot(demo: boolean, guest = false): Live {
   const [state, setState] = useState<Live>({ snapshot: null, events: [], error: null, demo, updatedAt: null })
 
   useEffect(() => {
@@ -134,7 +134,8 @@ export function useLiveSnapshot(demo: boolean): Live {
             { bucket: 'hour', from: new Date(Date.now() - 24 * 3_600_000).toISOString() },
             ctrl.signal,
           ),
-          endpoints.logs({ from: dayStart, limit: 200 }, ctrl.signal),
+          // Guests get the numbers, not the log.
+          guest ? Promise.reject(new Error('guest')) : endpoints.logs({ from: dayStart, limit: 200 }, ctrl.signal),
         ])
         if (count.status === 'fulfilled') totalUsers = count.value.usersCount
         if (stats.status === 'fulfilled') hourly = stats.value.series.map((b) => b.total)
@@ -150,7 +151,7 @@ export function useLiveSnapshot(demo: boolean): Live {
       void pollSlow()
       timers.push(setInterval(pollCity, POLL_MS), setInterval(pollSlow, SLOW_POLL_MS))
       // A bonus: without the stream, logs still refresh every minute.
-      stopStream = streamLogs(
+      if (!guest) stopStream = streamLogs(
         (row) => {
           logs = [row, ...logs.filter((r) => r.id !== row.id)].slice(0, LOGS_MAX)
         },
@@ -164,7 +165,7 @@ export function useLiveSnapshot(demo: boolean): Live {
       timers.forEach(clearInterval)
       stopStream()
     }
-  }, [demo])
+  }, [demo, guest])
 
   return state
 }

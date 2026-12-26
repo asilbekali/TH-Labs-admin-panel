@@ -10,6 +10,7 @@ const ROLE_TONE: Record<Role, string> = {
   SUPERADMIN: 'violet',
   ADMIN: 'blue',
   USER: '',
+  GUEST: 'green',
 }
 
 export function RoleBadge({ role }: { role: unknown }) {

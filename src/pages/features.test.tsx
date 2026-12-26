@@ -19,6 +19,14 @@ const ADMIN = {
   createdAt: '2026-01-01T00:00:00.000Z',
 }
 
+const PROGRESS = {
+  at: '2026-12-26T00:00:00.000Z',
+  users: { total: 120, last30Days: 30, previous30Days: 20, weekly: [{ from: '2026-12-21T00:00:00.000Z', count: 9 }] },
+  revenue: { currency: 'usd', allTimeCents: 50000, payments: 9, last30DaysCents: 12000, previous30DaysCents: 9000, monthly: [{ from: '2026-12-01T00:00:00.000Z', cents: 12000 }] },
+  companies: { active: 3, people: 14 },
+  dubbing: { last30Days: 40, previous30Days: 50, weekly: [{ from: '2026-12-21T00:00:00.000Z', count: 11 }] },
+  live: { sessionsLast30Days: 6, minutesLast30Days: 90 },
+}
 const SUPERADMIN = { ...ADMIN, id: 1, email: 'super@th-labs.uz', name: 'Super', role: 'SUPERADMIN' }
 
 const FEEDBACK = {
@@ -94,6 +102,8 @@ function stubApi({
               balance: 800,
             })
       }
+      if (url.includes('/admin/games')) return reply(200, { items: [{ id: '1', title: 'Test Racer', description: '', howToPlay: 'Arrow keys', url: 'https://html5.gamemonetize.co/x/', thumb: 'https://img.gamemonetize.com/x.jpg', width: 800, height: 600 }] })
+      if (url.includes('/admin/progress')) return reply(200, PROGRESS)
       if (url.includes('/admin/mail/preview')) return reply(200, { html: '<p>rendered</p>' })
       if (url.includes('/admin/mail')) {
         if (mailStatus === 404) return reply(404, { statusCode: 404, message: 'Cannot POST /v1/admin/mail' })
@@ -176,31 +186,24 @@ describe('role locks for an ADMIN', () => {
     expect(writes).toEqual([])
   })
 
-  it('lets an ADMIN make a USER an ADMIN, but never offers SUPERADMIN', async () => {
+  it("locks roles of other people too: only a SUPERADMIN changes them", async () => {
     stubApi({ me: ADMIN })
     await open('/users')
-
     const adaRow = (await screen.findByText('ada@example.com')).closest('tr')!
-    const button = within(adaRow).getByRole('button', { name: 'Change role' })
-    expect(button.className).not.toContain('locked')
-
-    fireEvent.click(button)
-    const dialog = (await screen.findByText("Change this user's role")).closest('[role="dialog"]') ?? document.body
-    const select = (dialog as HTMLElement).querySelector('select')!
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['USER', 'ADMIN'])
-
-    fireEvent.change(select, { target: { value: 'ADMIN' } })
-    fireEvent.click(document.querySelector('button[form="change-role-form"]')!)
-
-    await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0]).toMatchObject({ method: 'PATCH', body: { role: 'ADMIN' } })
-    expect(writes[0].url).toMatch(/\/users\/42\/role$/)
+    expect(within(adaRow).getByRole('button', { name: 'Change role' }).className).toContain('locked')
   })
 
-  it('shows an access-denied page for admin records', async () => {
+  it('lets an ADMIN add a guest, and nobody else', async () => {
     stubApi({ me: ADMIN })
     await open('/admins')
-    expect(await screen.findByText(/You don't have access to admin records/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'New admin' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'New guest' }))
+    fireEvent.change(screen.getByPlaceholderText('Jane Doe'), { target: { value: 'Teacher One' } })
+    fireEvent.change(screen.getByPlaceholderText('jane.doe@example.com'), { target: { value: 'teacher@example.com' } })
+    fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: 'Teacher-pass-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add guest' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', body: { email: 'teacher@example.com', role: 'GUEST' } })
   })
 
   it('does not lock anything for a SUPERADMIN', async () => {
@@ -208,6 +211,24 @@ describe('role locks for an ADMIN', () => {
     await open('/users')
     const roleButtons = await screen.findAllByRole('button', { name: 'Change role' })
     expect(roleButtons[0].className).not.toContain('locked')
+  })
+})
+
+describe('a guest', () => {
+  it('sees the progress and nothing to change', async () => {
+    stubApi({ me: { ...ADMIN, id: 9, name: 'Teacher One', role: 'GUEST' } })
+    await open('/')
+    expect((await screen.findAllByText('New users each week')).length).toBeGreaterThan(0)
+    const menu = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(menu).getAllByRole('link').map((a) => a.textContent)).toEqual(['Dashboard', 'Mission control'])
+    expect(screen.queryByRole('button', { name: /Edit layout/ })).toBeNull()
+  })
+
+  it('cannot open another page by its address', async () => {
+    stubApi({ me: { ...ADMIN, id: 9, name: 'Teacher One', role: 'GUEST' } })
+    await open('/users')
+    expect((await screen.findAllByText('New users each week')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('ada@example.com')).toBeNull()
   })
 })
 
@@ -384,8 +405,7 @@ describe('break room', () => {
   it('lists the games', async () => {
     stubApi({ me: ADMIN })
     await open('/games')
-    expect(screen.getAllByText('Bug Squash').length).toBeGreaterThan(0)
-    expect(screen.getByText('Memory Match')).toBeTruthy()
-    expect(screen.getByText('Reaction Test')).toBeTruthy()
+    expect(await screen.findByText('Test Racer')).toBeTruthy()
+    expect(screen.getByText('Chess with a teammate')).toBeTruthy()
   })
 })

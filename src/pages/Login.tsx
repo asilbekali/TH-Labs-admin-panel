@@ -31,7 +31,9 @@ export function Login() {
       toast(
         me.role === 'SUPERADMIN'
           ? `Welcome back, ${first} — super admin, full access`
-          : `Welcome back, ${first} — admin access`,
+          : me.role === 'GUEST'
+            ? `Welcome, ${first}. You can look around; nothing here can be changed by mistake.`
+            : `Welcome back, ${first} — admin access`,
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed')

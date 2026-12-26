@@ -18,7 +18,6 @@ export function unlockSound() {
   if (typeof window === 'undefined' || !('AudioContext' in window)) return false
   ctx ??= new AudioContext()
   void ctx.resume()
-  window.speechSynthesis?.speak(new SpeechSynthesisUtterance(''))
 
   if (fileOk === null) {
     // Probe once; a 404 (or the SPA's index.html) means "use the synth".
@@ -102,4 +101,27 @@ export function playMilestone(spoken: string) {
     u.pitch = 1.05
     say.speak(u)
   }, 1_500)
+}
+
+/**
+ * Proof that the sound works, the moment it is turned on: a chime and a voice.
+ * False when the browser keeps audio blocked, so the page can say so.
+ */
+export async function playReady(): Promise<boolean> {
+  if (!ctx) return false
+  await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 800))])
+  if (ctx.state !== 'running') return false
+  tone(784, 0, 0.3, 'triangle', 0.25)
+  tone(1046.5, 0.16, 0.3, 'triangle', 0.25)
+  tone(1568, 0.32, 0.8, 'triangle', 0.25)
+  const say = window.speechSynthesis
+  if (say) {
+    setTimeout(() => {
+      say.cancel()
+      const u = new SpeechSynthesisUtterance('Sound is on')
+      u.lang = 'en-US'
+      say.speak(u)
+    }, 900)
+  }
+  return true
 }

@@ -16,7 +16,8 @@ export function RevenueCard({
 }: {
   s: Snapshot | null
   /** Opens the goal editor; with a goal, to move it on to its next target. */
-  onEditGoals: (next?: { id: string; target: number }) => void
+  /** Left out for guests, who only look. */
+  onEditGoals?: (next?: { id: string; target: number }) => void
 }) {
   const goals = useGoals()
   const total = s?.revenueAllTime ?? null
@@ -58,15 +59,17 @@ export function RevenueCard({
 
       <div className="mc-goals-head">
         <span className="mc-eyebrow">02 · Our goals</span>
-        <button type="button" className="mc-goals-edit" onClick={() => onEditGoals()}>
-          <Pencil size={14} strokeWidth={2} /> Edit goals
-        </button>
+        {onEditGoals && (
+          <button type="button" className="mc-goals-edit" onClick={() => onEditGoals()}>
+            <Pencil size={14} strokeWidth={2} /> Edit goals
+          </button>
+        )}
       </div>
       <div className="mc-goals">
         {goals.map((g) => (
           <GoalBar key={g.id} goal={g} s={s} currency={currency} onNext={onEditGoals} />
         ))}
-        {goals.length === 0 && (
+        {goals.length === 0 && onEditGoals && (
           <button type="button" className="mc-goals-empty" onClick={() => onEditGoals()}>
             No goals yet. Set the team's first goal →
           </button>
@@ -87,7 +90,7 @@ function GoalBar({
   goal: Goal
   s: Snapshot | null
   currency: string
-  onNext: (next: { id: string; target: number }) => void
+  onNext?: (next: { id: string; target: number }) => void
 }) {
   const value = goalValue(goal, s)
   const fmt = (n: number) => (isMoney(goal) ? formatMoney(n, currency) : Math.round(n).toLocaleString('en-US'))
@@ -102,7 +105,7 @@ function GoalBar({
         </span>
         <span className="mc-goal-right">
           <span className="mc-num">{value == null ? '—' : `${fmt(value)} of ${fmt(goal.target)}`}</span>
-          {done ? (
+          {done && onNext ? (
             // Reached: celebrate, and offer the next, bigger goal in one tap.
             <button
               type="button"

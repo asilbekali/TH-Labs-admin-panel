@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { ArrowLeft, Lightbulb, Maximize, Target, Volume2, VolumeX } from 'lucide-react'
+import { useAuth } from '../auth/AuthContext'
 import { isMissingRoute } from '../lib/api'
 import { CHEER_STEP_CENTS } from './config'
 import { useIdle, useLiveSnapshot, useNow } from './hooks'
 import { eventLine, formatMoney } from './snapshot'
 import { insightsFor } from './insights'
-import { playMilestone, playPurchase, unlockSound } from './sound'
+import { playMilestone, playPurchase, playReady, unlockSound } from './sound'
 import { City } from './components/City'
 import { ActivityFeed, FeatureUse, KpiRow, MilestoneToast, PurchaseToast, Terminal, type PurchaseToastData } from './components/Panels'
 import { RevenueCard } from './components/RevenueCard'
@@ -33,7 +34,8 @@ const INSIGHT_MS = 7_000
 export function MissionControl() {
   const [params] = useSearchParams()
   const demo = params.get('demo') === '1'
-  const live = useLiveSnapshot(demo)
+  const { isGuest } = useAuth()
+  const live = useLiveSnapshot(demo, isGuest)
   const s = live.snapshot
   const now = useNow(1_000)
   const idle = useIdle(5_000)
@@ -45,6 +47,23 @@ export function MissionControl() {
     soundRef.current = sound
   })
 
+  /** What the sound button did, in words, for a few seconds. */
+  const [heard, setHeard] = useState<string | null>(null)
+  const toggleSound = useCallback(async () => {
+    if (soundRef.current) {
+      setSound(false)
+      return setHeard('Sound is off')
+    }
+    const works = unlockSound() && (await playReady())
+    setSound(works)
+    setHeard(works ? 'Sound is on. You should hear a chime now. If not, check the volume.' : 'The browser blocked the sound. Click the button once more.')
+  }, [])
+  useEffect(() => {
+    if (!heard) return
+    const t = setTimeout(() => setHeard(null), 6_000)
+    return () => clearTimeout(t)
+  }, [heard])
+
   /* ---- keyboard: S sound, F full screen ---- */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -52,13 +71,13 @@ export function MissionControl() {
       // Typing in the goal editor is not a shortcut.
       if ((e.target as HTMLElement | null)?.closest('input, select, textarea')) return
       const k = e.key.toLowerCase()
-      if (k === 'g') setGoalEdit((v) => v ?? {})
-      if (k === 's') setSound((on) => !on && unlockSound())
+      if (k === 'g' && !isGuest) setGoalEdit((v) => v ?? {})
+      if (k === 's') void toggleSound()
       if (k === 'f') toggleFullscreen()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [isGuest, toggleSound])
 
   /* ---- purchases: one card at a time, a ring for each ---- */
   const [queue, setQueue] = useState<PurchaseToastData[]>([])
@@ -150,7 +169,7 @@ export function MissionControl() {
     <MotionConfig reducedMotion="user">
       <div className="mc-viewport">
         <div
-          className="mc-stage"
+          className={`mc-stage${isGuest ? ' no-log' : ''}`}
           style={{ width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})` }}
         >
           <div className="mc-glow" />
@@ -158,7 +177,7 @@ export function MissionControl() {
           <TopBar now={now} offline={offline} updatedAt={live.updatedAt} pollMs={POLL_MS} s={s} />
 
           <main className="mc-main">
-            <RevenueCard s={s} onEditGoals={(next) => setGoalEdit({ next })} />
+            <RevenueCard s={s} onEditGoals={isGuest ? undefined : (next) => setGoalEdit({ next })} />
 
             <section className="mc-card mc-city-card">
               <div className="mc-section-head">
@@ -199,7 +218,8 @@ export function MissionControl() {
           </main>
 
           <KpiRow s={s} />
-          <Terminal lines={terminal} online={!offline && !!s} />
+          {/* The log is not for guests, so neither is its strip. */}
+          {!isGuest && <Terminal lines={terminal} online={!offline && !!s} />}
 
           <PurchaseToast toast={toast} />
           <MilestoneToast amount={milestone} />
@@ -209,20 +229,24 @@ export function MissionControl() {
 
         {goalEdit && <GoalEditor goals={goals} focus={goalEdit.next} onClose={() => setGoalEdit(null)} />}
 
+        {heard && <p className="mc-heard" role="status">{heard}</p>}
+
         <div className={`mc-controls${idle ? ' hidden' : ''}`}>
           <button
             type="button"
             className={`mc-btn${sound ? '' : ' nudge'}`}
-            onClick={() => setSound(!sound && unlockSound())}
+            onClick={() => void toggleSound()}
           >
             {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
             {sound ? 'Sound on' : 'Turn sound on'}
             <kbd className="mc-kbd">S</kbd>
           </button>
-          <button type="button" className="mc-btn" onClick={() => setGoalEdit({})}>
-            <Target size={16} /> Goals
-            <kbd className="mc-kbd">G</kbd>
-          </button>
+          {!isGuest && (
+            <button type="button" className="mc-btn" onClick={() => setGoalEdit({})}>
+              <Target size={16} /> Goals
+              <kbd className="mc-kbd">G</kbd>
+            </button>
+          )}
           <button type="button" className="mc-btn" onClick={toggleFullscreen}>
             <Maximize size={16} /> Full screen
             <kbd className="mc-kbd">F</kbd>

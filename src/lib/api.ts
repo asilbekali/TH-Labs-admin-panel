@@ -293,7 +293,9 @@ import type {
   GiftCreditsResult,
   HealthResponse,
   Language,
+  Game,
   LogPage,
+  Progress,
   LogQuery,
   LogRow,
   LogStats,
@@ -661,6 +663,10 @@ export const endpoints = {
   /* ---------------------------- promo codes ------------------------------ */
   promoCodes: async (signal?: AbortSignal) =>
     unwrapList<PromoCode>(await api.get<unknown>('/admin/promo-codes', signal)),
+  deletePromoCode: (id: string) => api.delete<{ message: string }>(`/admin/promo-codes/${id}`),
+  progress: (signal?: AbortSignal) => api.get<Progress>('/admin/progress', signal),
+  games: async (kind: string, signal?: AbortSignal) =>
+    unwrapList<Game>(await api.get<unknown>(`/admin/games${queryString({ kind })}`, signal)),
   promoCode: (id: string, signal?: AbortSignal) =>
     api.get<PromoCodeDetail>(`/admin/promo-codes/${encodeURIComponent(id)}`, signal),
   /** 409 when the code already exists. */

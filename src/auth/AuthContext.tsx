@@ -14,7 +14,7 @@ import {
   setAccessToken,
   setSessionLostHandler,
 } from '../lib/api'
-import { isStaffRole, type AuthUser, type Role } from '../lib/types'
+import { canOpenPanel, type AuthUser, type Role } from '../lib/types'
 
 interface AuthContextValue {
   user: AuthUser | null
@@ -25,6 +25,8 @@ interface AuthContextValue {
   logout: () => Promise<void>
   /** True for SUPERADMIN only — the role gate on role changes, admin CRUD and deletes. */
   isSuperAdmin: boolean
+  /** A shareholder or teacher: sees the progress pages, changes nothing. */
+  isGuest: boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -90,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const session = await refreshSession()
       if (cancelled) return
 
-      if (session && isStaffRole(session.user?.role)) {
+      if (session && canOpenPanel(session.user?.role)) {
         setUser(session.user)
       } else if (session) {
         // A valid session, but not a staff one — don't grant panel access.
@@ -119,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    if (!nextUser || !isStaffRole(nextUser.role)) {
+    if (!nextUser || !canOpenPanel(nextUser.role)) {
       // Drop the token rather than hold a session the panel refuses to use.
       setAccessToken(null)
       throw new NotStaffError((nextUser?.role as Role) ?? 'USER')
@@ -148,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       isSuperAdmin: user?.role === 'SUPERADMIN',
+      isGuest: user?.role === 'GUEST',
     }),
     [user, ready, login, logout],
   )

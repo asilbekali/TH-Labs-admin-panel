@@ -9,6 +9,8 @@ import { useFeedbackInbox } from '../lib/feedbackInbox'
 import { initialsOf } from '../lib/format'
 import { Badge } from './ui'
 import { BrandMark } from './Logo'
+import { BoardPalette } from '../board/Board'
+import { greeting, setActionsSlot } from '../lib/topbar'
 import { CommandPalette } from './CommandPalette'
 import { PALETTE_KEY, type Command } from '../lib/commands'
 import {
@@ -60,7 +62,7 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
       { to: '/billing', label: 'Billing', icon: IconCard },
       { to: '/promo-codes', label: 'Promo codes', icon: IconTicket },
       { to: '/activity', label: 'Activity log', icon: IconActivity },
-      { to: '/admins', label: 'Admin records', icon: IconShield, superAdminOnly: true },
+      { to: '/admins', label: 'Team and guests', icon: IconShield },
     ],
   },
   {
@@ -68,6 +70,9 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
     items: [{ to: '/games', label: 'Break room', icon: IconGamepad }],
   },
 ]
+
+/** All a guest sees. */
+const GUEST_NAV: typeof NAV = [{ label: 'TH-Labs progress', items: NAV[0].items.filter((i) => i.to === '/' || i.to === '/city') }]
 
 const ALL_ITEMS = NAV.flatMap((group) => group.items)
 
@@ -83,12 +88,13 @@ const KEYWORDS: Record<string, string> = {
   '/billing': 'money payments plans revenue',
   '/promo-codes': 'discount coupon',
   '/activity': 'log audit events',
-  '/admins': 'staff roles',
+  '/admins': 'staff roles admins guest shareholder',
   '/games': 'fun break',
 }
 
 export function Layout() {
-  const { user, logout, isSuperAdmin } = useAuth()
+  const { user, logout, isSuperAdmin, isGuest } = useAuth()
+  const nav = isGuest ? GUEST_NAV : NAV
   const [theme, toggle] = useTheme()
   const onTheme = (e?: MouseEvent<HTMLButtonElement>) => {
     // Grow the new theme from the pointer, or the button's centre for keys.
@@ -115,11 +121,11 @@ export function Layout() {
 
   // Cheap to rebuild, so no memo: it always sees the current theme.
   const commands: Command[] = [
-    ...NAV.flatMap((g) =>
+    ...nav.flatMap((g) =>
       g.items.map((i) => ({
         id: i.to,
         label: i.label,
-        group: g.label === 'Manage' ? 'Go to' : g.label,
+        group: g.label === 'Take a break' ? g.label : 'Go to',
         icon: i.icon,
         to: i.to,
         keywords: KEYWORDS[i.to],
@@ -152,19 +158,20 @@ export function Layout() {
 
   return (
     <MotionConfig reducedMotion="user">
+    <div className="frame">
     <div className="shell">
       {navOpen && <div className="scrim" onClick={() => setNavOpen(false)} />}
 
-      {/* A floating ink panel, 12px off the window edges (Business look). */}
+      {/* A white card inside the window. */}
       <aside className={`sidebar${navOpen ? ' open' : ''}`}>
         <div className="brand">
           <BrandMark />
           <span className="brand-name">TH-Labs</span>
-          <span className="brand-chip">{isSuperAdmin ? 'Superadmin' : 'Admin'}</span>
+          <span className="brand-chip">{isGuest ? 'Guest' : isSuperAdmin ? 'Superadmin' : 'Admin'}</span>
         </div>
 
         <nav className="nav" aria-label="Main">
-          {NAV.map((group) => (
+          {nav.map((group) => (
             <div key={group.label} className="nav-group">
               <div className="nav-label">{group.label}</div>
               {group.items.map(({ to, label, icon: Icon, end, badge, superAdminOnly }) => {
@@ -184,7 +191,7 @@ export function Layout() {
                   >
                     {({ isActive }) => (
                       <>
-                        {/* One white pill that springs from page to page. */}
+                        {/* One ink pill that springs from page to page. */}
                         {isActive && (
                           <motion.span
                             layoutId="nav-active"
@@ -204,6 +211,7 @@ export function Layout() {
               })}
             </div>
           ))}
+          <BoardPalette />
         </nav>
 
         <div className="sidebar-footer">
@@ -211,15 +219,12 @@ export function Layout() {
             <div className="avatar">{initialsOf(user?.name, user?.email)}</div>
             <div className="user-chip-meta">
               <div className="user-chip-name">{user?.name || user?.email}</div>
-              <div className="user-chip-role">
-                {isSuperAdmin ? 'Full access' : 'Limited access'}
-              </div>
+              <div className="user-chip-role">{isGuest ? 'View only' : isSuperAdmin ? 'Full access' : 'Limited access'}</div>
             </div>
+            <button type="button" className="user-out" aria-label="Sign out" title="Sign out" onClick={() => void logout()}>
+              <IconLogout />
+            </button>
           </div>
-          <button type="button" className="nav-item nav-out" onClick={() => void logout()}>
-            <IconLogout />
-            <span className="nav-text">Sign out</span>
-          </button>
         </div>
       </aside>
 
@@ -233,15 +238,17 @@ export function Layout() {
             <IconMenu />
           </button>
           <h1 key={current?.label} className="topbar-title">
-            {current?.label ?? 'Admin'}
+            {current?.to === '/' ? `${greeting()}, ${user?.name?.split(' ')[0] || 'there'}` : (current?.label ?? 'Admin')}
           </h1>
+          {/* A page with its own buttons for the bar puts them here (usePageActions). */}
+          <div ref={setActionsSlot} className="topbar-page" />
           <div className="topbar-actions">
             <button type="button" className="search-pill" onClick={() => setPalette(true)}>
               <IconSearch />
               <span>Jump to…</span>
               <kbd>{PALETTE_KEY}</kbd>
             </button>
-            <HealthBadge />
+            {!isGuest && <HealthBadge />}
             <motion.button
               type="button"
               className="theme-toggle"
@@ -275,6 +282,7 @@ export function Layout() {
       </div>
 
       {palette && <CommandPalette onClose={() => setPalette(false)} commands={commands} />}
+    </div>
     </div>
     </MotionConfig>
   )

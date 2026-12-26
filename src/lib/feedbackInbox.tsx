@@ -37,7 +37,8 @@ interface FeedbackInboxValue {
 
 const FeedbackInboxContext = createContext<FeedbackInboxValue | null>(null)
 
-export function FeedbackInboxProvider({ children }: { children: ReactNode }) {
+/** `off` for guests, who have no inbox to read. */
+export function FeedbackInboxProvider({ children, off = false }: { children: ReactNode; off?: boolean }) {
   const [count, setCount] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [nonce, setNonce] = useState(0)
@@ -48,6 +49,7 @@ export function FeedbackInboxProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setNonce((n) => n + 1), [])
 
   useEffect(() => {
+    if (off) return
     const controller = new AbortController()
     let cancelled = false
 
@@ -70,7 +72,7 @@ export function FeedbackInboxProvider({ children }: { children: ReactNode }) {
       cancelled = true
       controller.abort()
     }
-  }, [nonce])
+  }, [nonce, off])
 
   useEffect(() => {
     const timer = setInterval(refresh, POLL_MS)

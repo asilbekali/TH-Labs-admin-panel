@@ -2313,3 +2313,21 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* What the sound button just did. */
+.mc-heard {
+  position: fixed;
+  right: 16px;
+  bottom: 68px;
+  z-index: 40;
+  max-width: min(360px, calc(100vw - 32px));
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: #d9f26b;
+  color: #14160f;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mc-stage.no-log { grid-template-rows: 84px minmax(0, 1fr) 108px; }

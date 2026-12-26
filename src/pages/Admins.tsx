@@ -3,7 +3,7 @@ import { endpoints } from '../lib/api'
 import { useMutation, useQuery } from '../lib/useApi'
 import { formatDateTime, initialsOf, relativeTime } from '../lib/format'
 import type { Admin, CreateAdminInput, Role, UpdateAdminInput } from '../lib/types'
-import { STAFF_ROLES } from '../lib/types'
+import { ROLE_MEANS, STAFF_ROLES } from '../lib/types'
 import { useAuth } from '../auth/AuthContext'
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
@@ -11,12 +11,12 @@ import {
   EmptyState,
   ErrorState,
   Field,
-  InfoNote,
   RoleBadge,
   TableSkeleton,
 } from '../components/ui'
-import { IconEdit, IconPlus, IconRefresh, IconTrash } from '../components/icons'
-import { AccessDenied } from '../auth/permissions'
+import { IconEdit, IconEye, IconPlus, IconRefresh, IconTrash } from '../components/icons'
+
+const PANEL_ROLES: Role[] = ['GUEST', ...STAFF_ROLES]
 
 export function Admins() {
   const { user, isSuperAdmin } = useAuth()
@@ -25,13 +25,9 @@ export function Admins() {
   const admins = useQuery((signal) => endpoints.admins(signal))
   const remove = useMutation((id: number) => endpoints.deleteAdmin(id))
 
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<Role | null>(null)
   const [editing, setEditing] = useState<Admin | null>(null)
   const [deleting, setDeleting] = useState<Admin | null>(null)
-
-  // The whole /v1/admin surface is SUPERADMIN-only; an ADMIN would just collect
-  // 403s, so say that instead of rendering a broken table.
-  if (!isSuperAdmin) return <AccessDenied what="admin records" />
 
   async function confirmDelete() {
     if (!deleting) return
@@ -50,22 +46,10 @@ export function Admins() {
   return (
     <>
       <p className="page-intro">
-        Records from the <code>Admin</code> table, via <code>/v1/admin</code>. Only a SUPERADMIN can
-        read, create, edit or remove them.
+        {isSuperAdmin
+          ? 'Everyone who can open this panel. Only a super admin can change staff accounts.'
+          : 'Guests see our progress and cannot change anything. You can add, change and remove guests. Staff accounts are changed by a super admin.'}
       </p>
-
-      {/*
-        This is genuinely a different table from `User`. Panel sign-in and every
-        role check run off `User.role`; editing a row here grants nobody access
-        and revoking one locks nobody out. Saying so is the whole point of this
-        note — the endpoint name invites exactly the opposite assumption.
-      */}
-      <InfoNote title="This table does not control who can sign in" tone="warn">
-        These are <strong>not</strong> the accounts that log in to this panel. Sign-in and every
-        permission check run off <code>User.role</code> — see <a href="/users">Users</a> to grant
-        or revoke panel access. Creating a row here gives nobody access; deleting one locks nobody
-        out.
-      </InfoNote>
 
       <div className="toolbar">
         <div className="spacer" />
@@ -73,10 +57,16 @@ export function Admins() {
           <IconRefresh />
           Refresh
         </button>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>
-          <IconPlus />
-          New admin
+        <button className={`btn${isSuperAdmin ? '' : ' btn-primary'}`} onClick={() => setCreating('GUEST')}>
+          <IconEye />
+          New guest
         </button>
+        {isSuperAdmin && (
+          <button className="btn btn-primary" onClick={() => setCreating('ADMIN')}>
+            <IconPlus />
+            New admin
+          </button>
+        )}
       </div>
 
       {admins.error && <ErrorState error={admins.error} onRetry={admins.refetch} />}
@@ -89,10 +79,10 @@ export function Admins() {
             <table className="data">
               <thead>
                 <tr>
-                  <th>Admin</th>
-                  <th>ID</th>
+                  <th>Person</th>
                   <th>Role</th>
-                  <th>Created</th>
+                  <th>What they can do</th>
+                  <th>Added</th>
                   <th />
                 </tr>
               </thead>
@@ -117,18 +107,20 @@ export function Admins() {
                           </div>
                         </div>
                       </td>
-                      <td className="mono">{String(a.id)}</td>
                       <td>
                         <RoleBadge role={a.role} />
                       </td>
+                      <td className="text-muted" style={{ minWidth: 260 }}>{ROLE_MEANS[a.role as Role] ?? ''}</td>
                       <td className="nowrap" title={formatDateTime(a.createdAt)}>
                         {relativeTime(a.createdAt)}
                       </td>
                       <td className="actions">
+                        {(isSuperAdmin || a.role === 'GUEST') && (
+                          <>
                         <button
                           className="btn btn-icon"
                           onClick={() => setEditing(a)}
-                          title="Edit admin"
+                          title={`Change ${a.name || a.email}`}
                         >
                           <IconEdit />
                         </button>
@@ -138,10 +130,12 @@ export function Admins() {
                           // Removing your own account would end the session
                           // mid-flight and lock you out of the panel.
                           disabled={isSelf}
-                          title={isSelf ? 'You cannot remove your own account' : 'Remove admin'}
+                          title={isSelf ? 'You cannot remove your own account' : `Remove ${a.name || a.email}`}
                         >
                           <IconTrash />
                         </button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   )
@@ -151,8 +145,8 @@ export function Admins() {
 
             {!rows.length && (
               <EmptyState
-                title="No admin accounts"
-                message="Create one to give a teammate access to this panel."
+                title="No guests yet"
+                message="Add one for a shareholder or a teacher who wants to see our progress."
               />
             )}
           </div>
@@ -162,9 +156,10 @@ export function Admins() {
       {creating && (
         <AdminForm
           mode="create"
-          onClose={() => setCreating(false)}
+          startRole={creating}
+          onClose={() => setCreating(null)}
           onDone={() => {
-            setCreating(false)
+            setCreating(null)
             admins.refetch()
           }}
         />
@@ -184,9 +179,9 @@ export function Admins() {
 
       {deleting && (
         <ConfirmDialog
-          title="Remove this admin?"
+          title="Remove this account?"
           destructive
-          confirmLabel="Remove admin"
+          confirmLabel="Remove"
           pending={remove.pending}
           onCancel={() => setDeleting(null)}
           onConfirm={() => void confirmDelete()}
@@ -209,10 +204,12 @@ export function Admins() {
 function AdminForm({
   mode,
   admin,
+  startRole = 'ADMIN',
   onClose,
   onDone,
 }: {
   mode: 'create' | 'edit'
+  startRole?: Role
   admin?: Admin
   onClose: () => void
   onDone: () => void
@@ -221,7 +218,9 @@ function AdminForm({
   const [name, setName] = useState(String(admin?.name ?? ''))
   const [email, setEmail] = useState(String(admin?.email ?? ''))
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState<Role>((admin?.role as Role) ?? 'ADMIN')
+  const [role, setRole] = useState<Role>((admin?.role as Role) ?? startRole)
+  const { isSuperAdmin } = useAuth()
+  const guest = role === 'GUEST'
 
   const save = useMutation(async (payload: CreateAdminInput | UpdateAdminInput) => {
     if (mode === 'create') return endpoints.createAdmin(payload as CreateAdminInput)
@@ -253,21 +252,17 @@ function AdminForm({
 
     try {
       await save.mutate(payload)
-      toast(mode === 'create' ? `Created admin ${email}` : 'Admin updated')
+      toast(mode === 'create' ? `${name.trim()} can sign in now` : 'Saved')
       onDone()
     } catch (err) {
-      toastError(err, 'Could not save the admin account')
+      toastError(err, 'Could not save the account')
     }
   }
 
   return (
     <Modal
-      title={mode === 'create' ? 'New admin' : 'Edit admin'}
-      subtitle={
-        mode === 'create'
-          ? 'POST /v1/admin — requires the SUPERADMIN role.'
-          : `PATCH /v1/admin/${admin?.id}`
-      }
+      title={mode === 'create' ? (guest ? 'New guest' : 'New admin') : `Change ${admin?.name || admin?.email}`}
+      subtitle={mode === 'create' ? 'Give them the email and password yourself. We do not email it.' : admin?.email}
       onClose={onClose}
       footer={
         <>
@@ -281,7 +276,7 @@ function AdminForm({
             disabled={save.pending || passwordTooShort}
           >
             {save.pending && <span className="spinner" />}
-            {mode === 'create' ? 'Create admin' : 'Save changes'}
+            {mode === 'create' ? (guest ? 'Add guest' : 'Add admin') : 'Save changes'}
           </button>
         </>
       }
@@ -325,19 +320,19 @@ function AdminForm({
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
-        <Field label="Role" hint="SUPERADMIN can additionally manage other admin accounts.">
-          <select
-            className="select"
-            value={role}
-            onChange={(e) => setRole(e.target.value as Role)}
-          >
-            {STAFF_ROLES.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {isSuperAdmin ? (
+          <Field label="Role" hint={ROLE_MEANS[role]}>
+            <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+              {PANEL_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <p className="text-muted" style={{ margin: 0 }}>{ROLE_MEANS.GUEST}</p>
+        )}
       </form>
     </Modal>
   )

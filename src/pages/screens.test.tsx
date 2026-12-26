@@ -282,10 +282,10 @@ async function open(path: string) {
 }
 
 describe('billing screen', () => {
-  it('says payments go through Octo and never asks for Lemon Squeezy wiring', async () => {
+  it('says payments go by card and never asks for Lemon Squeezy wiring', async () => {
     await open('/billing')
 
-    await waitFor(() => expect(screen.getByText('Payments go through Octo Bank')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Card payments work')).toBeTruthy())
     expect(screen.queryByText(/Lemon Squeezy/i)).toBeNull()
     expect(screen.queryByText(/LEMONSQUEEZY_API_KEY/)).toBeNull()
   })
@@ -312,7 +312,7 @@ describe('billing screen', () => {
 
 describe('activity log', () => {
   it('renders rows as "who did what" and expands to the redacted meta', async () => {
-    await open('/activity')
+    await open('/activity?view=technical')
 
     await waitFor(() => {
       expect(screen.getByText(/Changed the role of ada@example.com/)).toBeTruthy()
@@ -351,8 +351,8 @@ describe('dashboard', () => {
     await open('/')
 
     await waitFor(() => expect(screen.getByText('System check')).toBeTruthy())
-    expect(screen.getAllByText('Payments · Octo Bank').length).toBeGreaterThan(0)
-    await waitFor(() => expect(screen.getByText('Can people buy right now?')).toBeTruthy())
+    expect(screen.getAllByText('Card payments').length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getByText('Total users')).toBeTruthy())
     expect(screen.getByText(/Changed the role of ada@example.com/)).toBeTruthy()
   })
 })
@@ -469,7 +469,7 @@ function stub404(payload: unknown, match: string) {
 describe('a 404 from the API and a 404 from something else', () => {
   it("blames the API build when the API's own 404 envelope comes back", async () => {
     stub404(API_404, '/admin/logs')
-    await open('/activity')
+    await open('/activity?view=technical')
 
     await waitFor(() =>
       expect(screen.getByText(/This API build has no activity log endpoints/i)).toBeTruthy(),
@@ -479,7 +479,7 @@ describe('a 404 from the API and a 404 from something else', () => {
 
   it('blames the panel wiring when an HTML page comes back instead', async () => {
     stub404(HTML_404, '/admin/logs')
-    await open('/activity')
+    await open('/activity?view=technical')
 
     // The opposite conclusion, and it must name the fix — the route is fine,
     // the request never reached the API.

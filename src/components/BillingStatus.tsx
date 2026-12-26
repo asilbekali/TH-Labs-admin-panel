@@ -52,7 +52,7 @@ export function BillingStatus({
         <div className="status-head">
           <h2>Can people buy right now?</h2>
           <div className="spacer" />
-          <Badge tone="violet">Payments · Octo Bank{octoTest ? ' (test)' : ''}</Badge>
+          <Badge tone="violet">Card payments{octoTest ? ' (test)' : ''}</Badge>
           <button className="btn btn-sm" onClick={onRetry}>
             <IconRefresh />
             Refresh
@@ -61,19 +61,19 @@ export function BillingStatus({
 
         <div className="status-list">
           {octoDown ? (
-            <StatusRow severity="critical" title="The API cannot reach Octo">
+            <StatusRow severity="critical" title="Payments are not set up">
               Nobody can pay until this is fixed on the server. Tell the developers: the API reports
-              Octo as not set up.
+              payments as not set up.
             </StatusRow>
           ) : (
-            <StatusRow severity="ok" title="Payments go through Octo Bank">
-              When someone buys, the API asks Octo for the amount and Octo runs the payment. Tokens or
-              minutes are added once Octo confirms it.
+            <StatusRow severity="ok" title="Card payments work">
+              When someone buys, the payment provider takes the payment. Tokens or
+              minutes are added once it is confirmed.
             </StatusRow>
           )}
 
           {octoTest && (
-            <StatusRow severity="warn" title="Octo is in test mode">
+            <StatusRow severity="warn" title="Payments are in test mode">
               Buyers get tokens without being charged. The developers switch this off on the server.
             </StatusRow>
           )}
